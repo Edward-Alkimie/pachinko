@@ -29,7 +29,28 @@
 .board { margin: 0; display: grid; gap: 8px; max-width: 100%; }
 .board figcaption { max-width: 560px; color: #8a94a6; font-size: 0.8rem; line-height: 1.4; }
 .board figcaption strong { color: #e6e9ef; font-weight: 600; }
-.pachinko-canvas { max-width: 100%; height: auto !important; border-radius: 8px; }
+.pachinko-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px #7d5a12, 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* Board + its sound switch; the switch sits on the cabinet's bottom-right corner. */
+.machine { position: relative; width: fit-content; max-width: 100%; }
+.sound-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  color: #ffd36b;
+  background: rgba(27, 13, 7, 0.85);
+  border: 1px solid #d4a537;
+  border-radius: 999px;
+}
+.sound-toggle[aria-pressed='false'] { color: #a5793a; }
 
 button {
   font: inherit;

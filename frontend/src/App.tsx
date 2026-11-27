@@ -29,15 +29,19 @@ import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
-import { frameIndexAt, tallyAt } from './game/playback'
+import { payTableFor } from './game/payTable'
+import { tallyAt } from './game/playback'
 import { useAuth } from './hooks/useAuth'
-import { RECORD_EVERY, useRound } from './hooks/useRound'
+import { BET_MIST } from './hooks/useOnchainRound'
+import { useRound } from './hooks/useRound'
 import { ONCHAIN } from './onchain/deployment'
 import { getDAppKit } from './onchain/dappKit'
 import { parseRoute, routeHash, type Route } from './onchain/verify'
 import './App.css'
 
 const CONFIG = DEFAULT_CONFIG
+/** The deployment's House multipliers, shown on the board's pockets and used for its win display. */
+const PAY_TABLE = ONCHAIN.enabled ? payTableFor(CONFIG, ONCHAIN.deployment.house.multipliersBps, BET_MIST) : null
 
 const claimKey = (seedHex: string, roundId: bigint) => `${seedHex}:${roundId}`
 
@@ -75,8 +79,6 @@ function App() {
     [start],
   )
 
-  const frameIndex = result ? frameIndexAt(tick, RECORD_EVERY, result.frames.length) : -1
-  const balls = result && frameIndex >= 0 ? result.frames[frameIndex].balls : []
   const claim = state.seedHex && state.roundId !== null ? (claims[claimKey(state.seedHex, state.roundId)] ?? null) : null
   const tally = result
     ? tallyAt(result.outcomes, result.landedAtTick, tick, CONFIG.pockets.length)
@@ -101,7 +103,7 @@ function App() {
 
       <div className="layout">
         <figure className="board">
-          <PachinkoCanvas config={CONFIG} balls={balls} />
+          <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
           <figcaption>
             <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
             browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
