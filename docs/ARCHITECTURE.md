@@ -237,6 +237,7 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
  physics/src/layouts/lanternFalls.ts   LANTERN_FALLS: MachineLayout   (generated, no Math.sin at runtime)
    fixed parts · gear · windmills · golem arms · sensors · pockets · launch point · settings
         │  validateLayout → []        godot.test.ts: export is current (source sha256)
+        │  + extractScene → frontend/src/lantern/scene.generated.ts  LANTERN_SCENE (505 meshes, lights, labels)
         ▼
  LANTERN_FALLS_CONFIG (v2/configV2.ts: timing, main.gd rule constants, tick schedules)
         │
@@ -251,7 +252,10 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
         ▼  scoreRound(result, payRulesFor(config))                            ✅ step 2
  RoundScore { per-ball base / bonus / pattern bps, patterns, storms, jackpots } → payoutFor(bet, …)
         ▼
- ⏳ three.js scene (step 3)  ·  ⏳ contract + service (step 4)
+ frontend Play tab (step 3) ✅: LanternFalls → useLanternFalls (arcade: createArcade on createMachineV2 + createScorer;
+   "Watch a round": createRoundRunnerV2) → read() → LanternFallsView (buildMachineScene(LANTERN_SCENE) + lookAt) + LanternHud
+        ▼
+ ⏳ contract + service + on-chain play on v2 (step 4)
 ```
 
 ---
@@ -286,11 +290,14 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 | `LANTERN_FALLS` | layouts/lanternFalls.ts | — → `MachineLayout` (generated from Godot by `npm run export:layout`) | (next) physics v2, three.js view | ✅ |
 | `validateLayout` | layout.ts | layout → `string[]` problems | exporter, tests | ✅ |
 | `physicsReady` | runRound.ts | — → `initPhysics()` was called | runRoundV2 | ✅ |
+| `createMachineV2` | v2/runRoundV2.ts | config → `MachineV2`: `launch(ballId, stream)` (≤ maxInPlay), `step()` → `StepEvents` (landed, lost, bonuses), `snapshot()` → `FrameV2`, `end()`, `free()` | runRoundV2, (next) arcade | ✅ |
+| `createRoundRunnerV2` | v2/runRoundV2.ts | (seed, roundId, config) → `RoundRunnerV2`: the seeded launch schedule one tick at a time (`step`, `snapshot`, `done`, `result()`) | runRoundV2, (next) frontend "Watch a round" | ✅ |
 | `runRoundV2` | v2/runRoundV2.ts | (seed, roundId, `MachineConfigV2`, {recordEvery}) → `RoundResultV2` (per-ball `BallRecord`s, landing order, hash, `FrameV2`s with gear / windmill / arm angles + storm, `losses` diagnostics) | (next) frontend 3D view, service, stats:v2 | ✅ |
 | `circleOverlaps` | v2/runRoundV2.ts | (x, y, r, shape) → overlap (circle or axis-aligned box) | runRoundV2 sensors | ✅ |
 | `LANTERN_FALLS_CONFIG` / `validateConfigV2` / `scheduleOn` | v2/configV2.ts | layout + timing + main.gd rule constants (`pachinko-v0.2.0`); checks; tick schedule on/off | runRoundV2, stats:v2 | ✅ |
 | `ballStream` / `encodeStreamMessage` / `EVENT_BALL_STREAM` / `UNITS_PER_BLOCK` | v2/stream.ts | (seed, round, ball) → per-ball unit stream (HMAC blocks of 8 units) | runRoundV2 | ✅ |
 | `encodeRoundResultV2` / `hashRoundResultV2` / `FLAG_BLESSED` / `FLAG_JUMPED` / `NEVER_LANDED` | v2/hashV2.ts | {version, seed, roundId, balls} → bytes / SHA-256 hex | runRoundV2, (later) contract v2 | ✅ |
+| `createScorer` | v2/score.ts | PayRules → `Scorer`: `land(ballId, record)` → that ball's `BallScore` + patterns; running state, total, storms, jackpots | scoreRound, (next) arcade | ✅ |
 | `scoreRound` / `payRulesFor` / `payoutFor` / `BPS` / `JACKPOT_X_PROVISIONAL` | v2/score.ts | (RoundResultV2, PayRules) → `RoundScore` (per-ball base / bonus / pattern bps in landing order, patterns hit, storms, jackpots); Godot settings → integer bps rules (jackpot fixed or pool); bet × Σ bps / (balls × 10 000) rounded down | stats:v2, (next) 3D HUD, contract v2 | ✅ |
 | `afterLanding` / `CALM` | v2/storm.ts | (storm state, pocket, rules) → next state (lanterns, storm, landings left) | runRoundV2, (next) scoreRound | ✅ |
 
@@ -298,14 +305,22 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 
 | Function / component | File | Does | Status |
 |---|---|---|---|
-| `App` | App.tsx | Play / Verify views over one board (both stay mounted; `#verify/<round>` opens Verify). Play: AuthPanel, OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
-| `PachinkoCanvas` | game/PachinkoCanvas.tsx | the machine: canvas (DPR), static board cached offscreen, then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
+| `LanternFalls` | lantern/LanternFalls.tsx | **Play tab**: the Lantern Falls machine (3D view, loaded lazily) + `LanternHud` + `LanternBanner`, driven by `useLanternFalls`; kept mounted on the Verify tab but paused | ✅ |
+| `useLanternFalls` | lantern/useLanternFalls.ts | real-time loop (120 Hz, ×4 in test mode / fast-forward, ≤ 48 ticks per frame): arcade (`createArcade`) or "Watch a 100-ball round" (`createRoundRunnerV2` + `createScorer`, random seed, provisional on-chain pay table); Godot keys (Space, ↑/↓, R, T, H) while active; sounds; `read()` → latest `FrameV2` + lanterns for the view; panel refresh on change or every 100 ms | ✅ |
+| `createArcade` / `winCredits` / `ARCADE_RULES` | lantern/arcade.ts | Godot economy on physics v2: 200 credits, bet 1–10 per marble, ≤ 12 in play, jackpot pool 500 + ceil(10 % of each bet), auto-fire every 66 ticks, test mode (free), calm / storm / patterns via the scorer (pool jackpot), Godot's banners and messages; `step()` → landings with credits won | ✅ |
+| `LanternFallsView` (default) | lantern/LanternFallsView.tsx | three.js renderer: `buildMachineScene(LANTERN_SCENE)`, ACES tone mapping, bloom (UnrealBloomPass), orbit camera (C resets), marbles (instanced, gold calm / teal storm) + trails, rain + storm light; per frame applies the physics frame (gear / windmill / arm angles) and `lookAt` (dragon jaw, fire, head sway; updraft, orb; rune and portal spin; pocket floors and labels OUT / values; lanterns; sky, ambient, lightning); honours reduced motion | ✅ |
+| `buildMachineScene` / `geometryFor` / `materialFor` / `toMatrix4` / `LIGHTING` | lantern/buildScene.ts | Godot export → three.js node tree (`byPath`, particle emitters, Label3D text planes); Godot torus / prism converted; one material per mesh; Godot light energy × `LIGHTING` (tuned by eye) | ✅ |
+| `lookAt` / `lightningAt` / `MARBLE_COLORS` / `STORM_SKY` / `CAMERA` | lantern/look.ts | (tick, storm, lanterns) → what the machine shows (main.gd `_process`, `update_pockets`), on the physics' own tick schedules; lightning deterministic per tick | ✅ |
+| `createEmitter` | lantern/particles.ts | CPU particle emitter like Godot's GPUParticles3D (amount, lifetime, cone spread, velocity, box) for fire, updraft, sparkles, rain, trails | ✅ |
+| `LanternHud` / `LanternBanner` | lantern/LanternHud.tsx | the Godot panel (credits, bet, jackpot, tower lanterns, calm / storm, rune row, messages, landing stats; minimizable) with buttons for every key; round panel for "Watch a round" (launched / landed, storms, patterns, win × bet, result hash) | ✅ |
+| `App` | App.tsx | Play / Verify views (both stay mounted; `#verify/<round>` opens Verify). Play: **LanternFalls** on top, then AuthPanel, OnchainPanel. The v1 board shows only in Verify or while an on-chain round plays. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
+| `PachinkoCanvas` | game/PachinkoCanvas.tsx | **v1 board, shown only in Verify or while an on-chain round plays (until plan step 4b)**: canvas (DPR), static board cached offscreen, then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
 | `drawBoard` / `boardPixelSize` | game/drawBoard.ts | paints the static board: red lacquer frame, ivory face with wave pattern, brass pins, tier-coloured pockets labelled 小/中/大 + multiplier | ✅ |
 | `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top (chrome shading) | ✅ |
 | `payTableFor` / `pocketTiers` / `tierOf` / `formatMultiplier` | game/payTable.ts | deployment House multipliers → per-pocket tier and label (display only; the contract pays) | ✅ |
 | `landingEvents` / `pocketGlow` / `particlesFor` / `trailFor` / `landedBetween` / `liveScore` | game/effects.ts | pure effect state from {result, tick}: recent landings, glow, deterministic sparks, trails, balls landed + winnings (contract payout rule) | ✅ |
 | `drawPocketGlow` / `drawTrails` / `drawParticles` / `drawScoreDisplays` | game/drawEffects.ts | paints the effects and the 玉 / 勝 displays | ✅ |
-| `playLanding` / `playFanfare` / `setMuted` | game/sound.ts | Web Audio plucks (in-sen scale), unlocked on first pointer press; mute remembered in localStorage | ✅ |
+| `playLanding` / `playFanfare` / `playMarble` / `playPattern` / `playStorm` / `setMuted` | game/sound.ts | Web Audio plucks on a major pentatonic scale (v1 board landings; Lantern Falls landings, patterns), a storm rumble, fanfares; unlocked on first pointer press; mute remembered in localStorage | ✅ |
 | `tickAt` / `frameIndexAt` / `tallyAt` / `countOutcomes` | game/playback.ts | real time → tick → frame to show; pocket counts so far; final counts per pocket + never landed (operator's claim) | ✅ |
 | `useRound` | hooks/useRound.ts | start(seed, roundId): runRound, then rAF playback; status idle → simulating → playing → done / error; resolves with the `RoundResult` when playback ends (null if cut short) | ✅ |
 | `ResultPanel` | components/ResultPanel.tsx | **Board result**: status, landed count, tally bars, never-landed row, round, seed and board hash (Copy); once the balls are down, the operator's claimed counts in an Operator column (differences red, summary line) | ✅ |
@@ -419,6 +434,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `loadEnv` | src/env.ts | settings from `.env` (`SUI_PRIVATE_KEY` required) | ✅ |
 | `main` / `sourceHash` / `toSource` | src/godot/exportLayout.ts | `npm run export:layout [-- <dir>]`: Godot project → `physics/src/layouts/lanternFalls.ts` (validated; prints part counts and skipped bodies) | ✅ |
 | `extractLayout` / `sliceShape` / `surfaceFor` / `readSettings` / `readProject` | src/godot/extractLayout.ts | scene + script + project text → `MachineLayout`: shapes cut through z = 0, surfaces per piece (main.gd `bounce_for`), settings (main.tscn overrides main.gd), Godot defaults | ✅ |
+| `extractScene` / `geometryOf` / `materialOf` / `parseColor` | src/godot/extractScene.ts | `main.tscn` → `SceneExport` for the 3D view: the visual node tree under `Machine` (meshes with Godot primitives + materials, lights, labels, particles, camera; transforms relative to the parent), environment (background, ambient, glow); collision shapes dropped. Written to `frontend/src/lantern/scene.generated.ts` (`LANTERN_SCENE`, types in `sceneTypes.ts`) | ✅ |
 | `parseScene` / `globalTransforms` / `compose` / `parseLiteral` | src/godot/tscn.ts | `.tscn` text → resources + node tree; world transforms | ✅ |
 | `parseExports` / `parseConsts` | src/godot/gdscript.ts | GDScript → `@export` defaults / literal constants | ✅ |
 | `main` / `runStats` / `summarise` / `statsSeed` | src/statsV2.ts | `npm run stats:v2 -- [--seeds N] [--balls N] [--max-ticks N] [--jackpot-x N] [--restitution …] [--friction …]`: runs v2 rounds on fixed seeds → pocket shares, losses by reason, round length, bonuses, and payouts via `scoreRound` (return to player, best / worst round, storms, patterns and jackpots per round) | ✅ |

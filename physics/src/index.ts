@@ -57,11 +57,22 @@ export {
 } from './v2/hashV2'
 export type { BallRecord, RoundResultV2Input } from './v2/hashV2'
 export { CALM, afterLanding } from './v2/storm'
-export { BPS, JACKPOT_X_PROVISIONAL, payRulesFor, payoutFor, scoreRound } from './v2/score'
-export type { BallScore, PatternHit, PatternName, PayRules, RoundScore } from './v2/score'
+export { BPS, JACKPOT_X_PROVISIONAL, createScorer, payRulesFor, payoutFor, scoreRound } from './v2/score'
+export type { BallScore, PatternHit, PatternName, PayRules, RoundScore, Scorer } from './v2/score'
 export type { StormRules, StormState } from './v2/storm'
 export { EVENT_BALL_STREAM, UNITS_PER_BLOCK, ballStream, encodeStreamMessage } from './v2/stream'
 export type { BallStream } from './v2/stream'
-export { circleOverlaps, runRoundV2 } from './v2/runRoundV2'
-export type { FrameV2, Loss, RoundOptionsV2, RoundResultV2 } from './v2/runRoundV2'
+export { circleOverlaps, createMachineV2, createRoundRunnerV2, runRoundV2 } from './v2/runRoundV2'
+export type {
+  BonusEvent,
+  FrameV2,
+  Landing,
+  Loss,
+  LostBall,
+  MachineV2,
+  RoundOptionsV2,
+  RoundResultV2,
+  RoundRunnerV2,
+  StepEvents,
+} from './v2/runRoundV2'
 export type { BallPosition, Frame, RoundOptions, RoundResult } from './runRound'

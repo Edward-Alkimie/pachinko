@@ -180,19 +180,55 @@ function launchMarble(world: World, config: MachineConfigV2, at: Vec2, speed: nu
   return body
 }
 
-export function runRoundV2(
-  seed: Uint8Array,
-  roundId: bigint,
-  config: MachineConfigV2,
-  options: RoundOptionsV2 = {},
-): RoundResultV2 {
-  const recordEvery = options.recordEvery ?? 0
-  if (!physicsReady()) throw new Error('call `await initPhysics()` before runRoundV2')
-  if (!Number.isInteger(recordEvery) || recordEvery < 0) {
-    throw new RangeError(`recordEvery must be a non-negative integer (got ${recordEvery})`)
-  }
-  if (seed.length !== SEED_BYTES) throw new Error(`seed must be ${SEED_BYTES} bytes`)
+/** A marble that landed in a pocket this tick. */
+export interface Landing {
+  readonly ballId: number
+  readonly record: BallRecord
+}
 
+/** A marble lost this tick (or at `end()`), with why and where. */
+export interface LostBall extends Loss {
+  readonly record: BallRecord
+}
+
+/** A bonus collected this tick: rune boost (+1), sky jump (+5), wizard's portal (+2). */
+export interface BonusEvent {
+  readonly ballId: number
+  readonly kind: 'rune' | 'jump' | 'portal'
+}
+
+export interface StepEvents {
+  /** The tick just simulated. */
+  readonly tick: number
+  readonly landed: readonly Landing[]
+  readonly lost: readonly LostBall[]
+  readonly bonuses: readonly BonusEvent[]
+}
+
+/**
+ * The machine, one tick at a time. `runRoundV2` drives it for a seeded round; the arcade drives
+ * it live (launch when the player asks). Call `free()` when done.
+ */
+export interface MachineV2 {
+  /** Ticks simulated so far. */
+  readonly tick: number
+  /** Marbles in play. */
+  readonly inPlay: number
+  readonly storm: StormState
+  /** Fewer than `maxInPlay` marbles in play. */
+  canLaunch(): boolean
+  /** Puts marble `ballId` on the launch point; it moves from the next `step()`. Draws its speed first. */
+  launch(ballId: number, stream: BallStream): void
+  /** Simulates one tick (module comment, steps 2–4). */
+  step(): StepEvents
+  snapshot(): FrameV2
+  /** Every marble still in play is lost (`roundEnd`). */
+  end(): readonly LostBall[]
+  free(): void
+}
+
+export function createMachineV2(config: MachineConfigV2): MachineV2 {
+  if (!physicsReady()) throw new Error('call `await initPhysics()` before using physics v2')
   const { layout, timing, rules } = config
   const s = layout.settings
   const dt = 1 / timing.tickHz
@@ -201,56 +237,53 @@ export function runRoundV2(
   const { sensors } = layout
   const stormRules = { hoardPocket: layout.hoardPocket, hitsForStorm: s.hoard_hits_for_storm, stormMarbles: s.storm_marbles }
 
-  const count = timing.ballsPerRound
-  const records: BallRecord[] = Array.from({ length: count }, () => ({
-    pocket: -1,
-    bonus: 0,
-    flags: 0,
-    landedTick: NEVER_LANDED,
-  }))
-  const landingOrder: number[] = []
-  const frames: FrameV2[] = []
+  const machine = buildMachine(config)
+  const { world } = machine
   let inPlay: Marble[] = []
   let storm: StormState = CALM
   let gearAngle = layout.gears.map((g) => g.angle)
-  let nextBall = 0
   let tick = 0
 
-  const losses: Loss[] = []
-  const lose = (m: Marble, reason: Loss['reason']) => {
-    const { x, y } = m.body.translation()
-    losses.push({ ballId: m.id, reason, tick, x, y })
-    finish(m, -1, NEVER_LANDED)
-  }
-  const finish = (m: Marble, pocket: number, landedTick: number) => {
-    records[m.id] = { pocket, bonus: Math.min(m.bonus, MAX_BONUS), flags: m.flags, landedTick }
+  const record = (m: Marble, pocket: number, landedTick: number): BallRecord => {
     machine.world.removeRigidBody(m.body)
+    return { pocket, bonus: Math.min(m.bonus, MAX_BONUS), flags: m.flags, landedTick }
+  }
+  const lose = (m: Marble, reason: Loss['reason']): LostBall => {
+    const { x, y } = m.body.translation()
+    return { ballId: m.id, reason, tick, x, y, record: record(m, -1, NEVER_LANDED) }
   }
 
-  const machine = buildMachine(config)
-  const { world } = machine
-  try {
-    while (tick < timing.maxTicks && (nextBall < count || inPlay.length > 0)) {
-      const now = tick + 1
+  return {
+    get tick() {
+      return tick
+    },
+    get inPlay() {
+      return inPlay.length
+    },
+    get storm() {
+      return storm
+    },
+    canLaunch: () => inPlay.length < timing.maxInPlay,
 
-      // 1. launch
-      if (nextBall < count && tick >= nextBall * timing.launchIntervalTicks && inPlay.length < timing.maxInPlay) {
-        const stream = ballStream(seed, roundId, nextBall)
-        const speed = stream.between(s.launch_speed_min, Math.max(s.launch_speed_min, s.launch_speed_max))
-        inPlay.push({
-          id: nextBall,
-          body: launchMarble(world, config, layout.launchPoint, speed),
-          stream,
-          launchedAt: now,
-          bonus: 0,
-          flags: 0,
-          stillTicks: 0,
-          inRune: false,
-          inJump: false,
-          inPortal: false,
-        })
-        nextBall++
-      }
+    launch(ballId, stream) {
+      if (inPlay.length >= timing.maxInPlay) throw new Error(`already ${timing.maxInPlay} marbles in play`)
+      const speed = stream.between(s.launch_speed_min, Math.max(s.launch_speed_min, s.launch_speed_max))
+      inPlay.push({
+        id: ballId,
+        body: launchMarble(world, config, layout.launchPoint, speed),
+        stream,
+        launchedAt: tick + 1,
+        bonus: 0,
+        flags: 0,
+        stillTicks: 0,
+        inRune: false,
+        inJump: false,
+        inPortal: false,
+      })
+    },
+
+    step() {
+      const now = tick + 1
 
       // 2. drive the machine
       const spin = s.gear_speed * (storm.storm ? rules.stormGearFactor : 1)
@@ -273,7 +306,7 @@ export function runRoundV2(
 
       const breathing = scheduleOn(storm.storm ? rules.breathStorm : rules.breathCalm, now)
       const casting = scheduleOn(rules.updraft, now)
-      const lost: [Marble, Loss['reason']][] = []
+      const losing: [Marble, Loss['reason']][] = []
       for (const m of inPlay) {
         const p = m.body.translation()
         let fx = 0
@@ -296,30 +329,34 @@ export function runRoundV2(
             m.stillTicks = 0
           }
         }
-        if (p.y < rules.lostBelowY) lost.push([m, 'fell'])
-        else if (now - m.launchedAt > timing.timeoutTicks) lost.push([m, 'timeout'])
+        if (p.y < rules.lostBelowY) losing.push([m, 'fell'])
+        else if (now - m.launchedAt > timing.timeoutTicks) losing.push([m, 'timeout'])
       }
-      for (const [m, reason] of lost) lose(m, reason)
-      if (lost.length > 0) inPlay = inPlay.filter((m) => !lost.some(([l]) => l === m))
+      const lost = losing.map(([m, reason]) => lose(m, reason))
+      if (losing.length > 0) inPlay = inPlay.filter((m) => !losing.some(([l]) => l === m))
 
       // 3. step
       world.step()
       tick = now
 
       // 4. sensors, in ball-id order
-      const landed: Marble[] = []
+      const landed: Landing[] = []
+      const bonuses: BonusEvent[] = []
+      const done: Marble[] = []
       for (const m of inPlay) {
         const p = m.body.translation()
         const inRune = circleOverlaps(p.x, p.y, radius, sensors.rune)
         if (inRune && !m.inRune && now % rules.runePeriod < rules.runeChargedBelow) {
           m.body.applyImpulse({ x: rules.runeImpulse.x * mass, y: rules.runeImpulse.y * mass }, true)
           m.bonus += rules.runeBonus
+          bonuses.push({ ballId: m.id, kind: 'rune' })
         }
         m.inRune = inRune
         const inJump = circleOverlaps(p.x, p.y, radius, sensors.jump)
         if (inJump && !m.inJump && (m.flags & FLAG_JUMPED) === 0) {
           m.flags |= FLAG_JUMPED
           m.bonus += rules.jumpBonus
+          bonuses.push({ ballId: m.id, kind: 'jump' })
         }
         m.inJump = inJump
         const inPortal = circleOverlaps(p.x, p.y, radius, sensors.portalIn)
@@ -328,45 +365,164 @@ export function runRoundV2(
           m.body.setLinvel(rules.portalVelocity, true)
           m.flags |= FLAG_BLESSED
           m.bonus += rules.portalBonus
+          bonuses.push({ ballId: m.id, kind: 'portal' })
         }
         m.inPortal = inPortal
         const pocket = sensors.pockets.findIndex((box) => circleOverlaps(p.x, p.y, radius, box))
         if (pocket >= 0) {
-          finish(m, pocket, now)
-          landingOrder.push(m.id)
+          landed.push({ ballId: m.id, record: record(m, pocket, now) })
           storm = afterLanding(storm, pocket, stormRules)
-          landed.push(m)
+          done.push(m)
         }
       }
-      if (landed.length > 0) inPlay = inPlay.filter((m) => !landed.includes(m))
+      if (done.length > 0) inPlay = inPlay.filter((m) => !done.includes(m))
+      return { tick, landed, lost, bonuses }
+    },
 
-      if (recordEvery > 0 && tick % recordEvery === 0) {
-        frames.push({
-          tick,
-          balls: inPlay.map((m) => {
-            const { x, y } = m.body.translation()
-            return { id: m.id, x, y }
-          }),
-          gears: [...gearAngle],
-          windmills: machine.windmills.map((b) => b.rotation()),
-          arms: machine.arms.map((a) => a.body.rotation()),
-          storm: storm.storm,
-        })
+    snapshot() {
+      return {
+        tick,
+        balls: inPlay.map((m) => {
+          const { x, y } = m.body.translation()
+          return { id: m.id, x, y }
+        }),
+        gears: [...gearAngle],
+        windmills: machine.windmills.map((b) => b.rotation()),
+        arms: machine.arms.map((a) => a.body.rotation()),
+        storm: storm.storm,
       }
+    },
+
+    end() {
+      const lost = inPlay.map((m) => lose(m, 'roundEnd'))
+      inPlay = []
+      return lost
+    },
+
+    free() {
+      world.free()
+    },
+  }
+}
+
+/**
+ * A seeded round, one tick at a time: ball i launches at the first tick ≥ i · launchIntervalTicks
+ * with room in play (SPEC §8.2). `runRoundV2` runs it to the end at once; the frontend steps it in
+ * real time to show a round live. `result()` ends the round (marbles still in play are lost).
+ */
+export interface RoundRunnerV2 {
+  readonly tick: number
+  /** No more ticks to simulate (all balls finished, or maxTicks). */
+  readonly done: boolean
+  /** Balls launched so far. */
+  readonly launched: number
+  readonly storm: StormState
+  /** Launch (if due) + one machine tick. */
+  step(): StepEvents
+  snapshot(): FrameV2
+  /** Ends the round and returns its result (call once). */
+  result(): RoundResultV2
+  free(): void
+}
+
+export function createRoundRunnerV2(
+  seed: Uint8Array,
+  roundId: bigint,
+  config: MachineConfigV2,
+  options: RoundOptionsV2 = {},
+): RoundRunnerV2 {
+  const recordEvery = options.recordEvery ?? 0
+  if (!physicsReady()) throw new Error('call `await initPhysics()` before runRoundV2')
+  if (!Number.isInteger(recordEvery) || recordEvery < 0) {
+    throw new RangeError(`recordEvery must be a non-negative integer (got ${recordEvery})`)
+  }
+  if (seed.length !== SEED_BYTES) throw new Error(`seed must be ${SEED_BYTES} bytes`)
+
+  const { timing, layout } = config
+  const count = timing.ballsPerRound
+  const records: BallRecord[] = Array.from({ length: count }, () => ({
+    pocket: -1,
+    bonus: 0,
+    flags: 0,
+    landedTick: NEVER_LANDED,
+  }))
+  const landingOrder: number[] = []
+  const frames: FrameV2[] = []
+  const losses: Loss[] = []
+  const keepLost = (lost: readonly LostBall[]) => {
+    for (const { record, ...loss } of lost) {
+      records[loss.ballId] = record
+      losses.push(loss)
     }
-    // Round over: anything still in play is lost; unlaunched balls keep their lost record.
-    for (const m of inPlay) lose(m, 'roundEnd')
-    for (let id = nextBall; id < count; id++) losses.push({ ballId: id, reason: 'unlaunched', tick, x: layout.launchPoint.x, y: layout.launchPoint.y })
-  } finally {
-    world.free()
   }
 
+  const machine = createMachineV2(config)
+  let nextBall = 0
+  let finished: RoundResultV2 | null = null
+  const done = () => !(machine.tick < timing.maxTicks && (nextBall < count || machine.inPlay > 0))
+
   return {
-    balls: records,
-    landingOrder,
-    endTick: tick,
-    resultHash: hashRoundResultV2({ version: config.version, seed, roundId, balls: records }),
-    frames,
-    losses,
+    get tick() {
+      return machine.tick
+    },
+    get done() {
+      return finished !== null || done()
+    },
+    get launched() {
+      return nextBall
+    },
+    get storm() {
+      return machine.storm
+    },
+    step() {
+      if (finished || done()) throw new Error('the round is over')
+      // 1. launch
+      if (nextBall < count && machine.tick >= nextBall * timing.launchIntervalTicks && machine.canLaunch()) {
+        machine.launch(nextBall, ballStream(seed, roundId, nextBall))
+        nextBall++
+      }
+      const events = machine.step()
+      keepLost(events.lost)
+      for (const { ballId, record } of events.landed) {
+        records[ballId] = record
+        landingOrder.push(ballId)
+      }
+      if (recordEvery > 0 && machine.tick % recordEvery === 0) frames.push(machine.snapshot())
+      return events
+    },
+    snapshot: () => machine.snapshot(),
+    result() {
+      if (finished) return finished
+      // Round over: anything still in play is lost; unlaunched balls keep their lost record.
+      keepLost(machine.end())
+      for (let id = nextBall; id < count; id++) {
+        losses.push({ ballId: id, reason: 'unlaunched', tick: machine.tick, x: layout.launchPoint.x, y: layout.launchPoint.y })
+      }
+      finished = {
+        balls: records,
+        landingOrder,
+        endTick: machine.tick,
+        resultHash: hashRoundResultV2({ version: config.version, seed, roundId, balls: records }),
+        frames,
+        losses,
+      }
+      return finished
+    },
+    free: () => machine.free(),
+  }
+}
+
+export function runRoundV2(
+  seed: Uint8Array,
+  roundId: bigint,
+  config: MachineConfigV2,
+  options: RoundOptionsV2 = {},
+): RoundResultV2 {
+  const runner = createRoundRunnerV2(seed, roundId, config, options)
+  try {
+    while (!runner.done) runner.step()
+    return runner.result()
+  } finally {
+    runner.free()
   }
 }

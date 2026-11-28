@@ -4,6 +4,10 @@ import {
   NEVER_LANDED,
   hashRoundResultV2,
   initPhysics,
+  ballStream,
+  createMachineV2,
+  createRoundRunnerV2,
+  createScorer,
   parseSeed,
   payRulesFor,
   runRoundV2,
@@ -86,10 +90,68 @@ describe('full 100-ball round', () => {
     expect(full.resultHash).toBe('26585731fdf7e945958d410c05e4b5e189bb4426ae1912703c67dd1fc640df9c')
   })
 
+  it('scoring one landing at a time (createScorer) equals scoreRound', () => {
+    const rules = payRulesFor(LANTERN_FALLS_CONFIG)
+    const scorer = createScorer(rules)
+    const balls = full.landingOrder.map((id) => scorer.land(id, full.balls[id]).ball)
+    const whole = scoreRound(full, rules)
+    expect(balls).toEqual(whole.balls)
+    expect(scorer.totalBps).toBe(whole.totalBps)
+    expect(() => scorer.land(0, { pocket: -1, bonus: 0, flags: 0, landedTick: NEVER_LANDED })).toThrow(/pocket/)
+  })
+
   it('scoring sees the storm start and end at the same landings as the physics', () => {
     const score = scoreRound(full, payRulesFor(LANTERN_FALLS_CONFIG))
     expect(score.storms).toBeGreaterThan(0)
     const stormAt = new Map(full.frames.map((f) => [f.tick, f.storm]))
     for (const b of score.balls) expect(stormAt.get(full.balls[b.ballId].landedTick)).toBe(b.stormAfter)
+  })
+})
+
+describe('createMachineV2 (live stepping, as the arcade uses it)', () => {
+  it('launches on demand, at most 12 in play, and reports landings, bonuses and losses', () => {
+    const m = createMachineV2(LANTERN_FALLS_CONFIG)
+    try {
+      for (let id = 0; id < 12; id++) m.launch(id, ballStream(SEED_A, 7n, id))
+      expect(m.canLaunch()).toBe(false)
+      expect(() => m.launch(12, ballStream(SEED_A, 7n, 12))).toThrow(/12 marbles/)
+      const landed: number[] = []
+      let jumps = 0
+      for (let i = 0; i < 120 * 30 && landed.length === 0; i++) {
+        const e = m.step()
+        expect(e.tick).toBe(i + 1)
+        landed.push(...e.landed.map((l) => l.ballId))
+        jumps += e.bonuses.filter((b) => b.kind === 'jump').length
+      }
+      expect(landed.length).toBeGreaterThan(0)
+      expect(jumps).toBeGreaterThan(0)
+      expect(m.canLaunch()).toBe(true)
+      expect(m.snapshot().balls).toHaveLength(m.inPlay)
+      const ended = m.end()
+      expect(ended).toHaveLength(12 - landed.length)
+      expect(ended.every((l) => l.reason === 'roundEnd' && l.record.landedTick === NEVER_LANDED)).toBe(true)
+      expect(m.inPlay).toBe(0)
+    } finally {
+      m.free()
+    }
+  })
+})
+
+describe('createRoundRunnerV2 (a seeded round stepped live)', () => {
+  it('gives the same result as runRoundV2, and refuses to step past the end', () => {
+    const runner = createRoundRunnerV2(SEED_A, 1n, SMALL)
+    try {
+      let landed = 0
+      while (!runner.done) landed += runner.step().landed.length
+      expect(runner.launched).toBe(12)
+      const r = runner.result()
+      expect(r.resultHash).toBe(a.resultHash)
+      expect(r.balls).toEqual(a.balls)
+      expect(landed).toBe(r.landingOrder.length)
+      expect(runner.result()).toBe(r)
+      expect(() => runner.step()).toThrow(/over/)
+    } finally {
+      runner.free()
+    }
   })
 })

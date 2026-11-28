@@ -134,50 +134,92 @@ function stormPatterns(pocket: number, h: StormHits, rules: PayRules, pockets: n
   return out
 }
 
-export function scoreRound(
-  result: { readonly balls: readonly BallRecord[]; readonly landingOrder: readonly number[] },
-  rules: PayRules,
-): RoundScore {
+/** Scores landings one at a time (the arcade); `scoreRound` runs it over a finished round. */
+export interface Scorer {
+  /** Scores one landed marble (lost marbles are not landings: don't pass them). */
+  land(ballId: number, record: BallRecord): { readonly ball: BallScore; readonly patterns: readonly PatternHit[] }
+  readonly state: StormState
+  readonly totalBps: number
+  readonly storms: number
+  readonly jackpots: number
+}
+
+export function createScorer(rules: PayRules): Scorer {
   const pockets = rules.stormPocketBps.length
   const hoard = rules.storm.hoardPocket
   let state: StormState = CALM
   let stormHits = freshHits()
-  const balls: BallScore[] = []
-  const patterns: PatternHit[] = []
   let totalBps = 0
   let storms = 0
   let jackpots = 0
+  return {
+    land(ballId, record) {
+      const { pocket } = record
+      if (!Number.isInteger(pocket) || pocket < 0 || pocket >= pockets) throw new RangeError(`not a pocket: ${pocket}`)
+      const inStorm = state.storm
+      let baseBps = inStorm ? rules.stormPocketBps[pocket] : pocket === hoard ? rules.calmHoardBps : 0
+      if (pocket === hoard && (record.flags & FLAG_BLESSED) !== 0) baseBps *= 2
+      const bonusBps = baseBps > 0 ? record.bonus * rules.bonusPointBps : 0
 
-  for (const ballId of result.landingOrder) {
-    const ball = result.balls[ballId]
-    if (!ball || ball.pocket < 0) continue
-    const { pocket } = ball
-    const inStorm = state.storm
-    let baseBps = inStorm ? rules.stormPocketBps[pocket] : pocket === hoard ? rules.calmHoardBps : 0
-    if (pocket === hoard && (ball.flags & FLAG_BLESSED) !== 0) baseBps *= 2
-    const bonusBps = baseBps > 0 ? ball.bonus * rules.bonusPointBps : 0
-
-    let patternBps = 0
-    if (inStorm) {
-      for (const hit of stormPatterns(pocket, stormHits, rules, pockets)) {
-        patterns.push({ ballId, ...hit })
-        patternBps += hit.bps
-        if (hit.pattern === 'jackpot') jackpots++
+      const patterns: PatternHit[] = []
+      let patternBps = 0
+      if (inStorm) {
+        for (const hit of stormPatterns(pocket, stormHits, rules, pockets)) {
+          patterns.push({ ballId, ...hit })
+          patternBps += hit.bps
+          if (hit.pattern === 'jackpot') jackpots++
+        }
       }
-    }
 
-    const next = afterLanding(state, pocket, rules.storm)
-    if (next.storm && !state.storm) {
-      storms++
-      stormHits = freshHits()
-    }
-    state = next
+      const next = afterLanding(state, pocket, rules.storm)
+      if (next.storm && !state.storm) {
+        storms++
+        stormHits = freshHits()
+      }
+      state = next
 
-    const ballTotal = baseBps + bonusBps + patternBps
-    totalBps += ballTotal
-    balls.push({ ballId, pocket, inStorm, stormAfter: state.storm, baseBps, bonusBps, patternBps, totalBps: ballTotal })
+      const ballTotal = baseBps + bonusBps + patternBps
+      totalBps += ballTotal
+      const ball = { ballId, pocket, inStorm, stormAfter: state.storm, baseBps, bonusBps, patternBps, totalBps: ballTotal }
+      return { ball, patterns }
+    },
+    get state() {
+      return state
+    },
+    get totalBps() {
+      return totalBps
+    },
+    get storms() {
+      return storms
+    },
+    get jackpots() {
+      return jackpots
+    },
   }
-  return { balls, patterns, totalBps, storms, jackpots, finalState: state }
+}
+
+export function scoreRound(
+  result: { readonly balls: readonly BallRecord[]; readonly landingOrder: readonly number[] },
+  rules: PayRules,
+): RoundScore {
+  const scorer = createScorer(rules)
+  const balls: BallScore[] = []
+  const patterns: PatternHit[] = []
+  for (const ballId of result.landingOrder) {
+    const record = result.balls[ballId]
+    if (!record || record.pocket < 0) continue
+    const scored = scorer.land(ballId, record)
+    balls.push(scored.ball)
+    patterns.push(...scored.patterns)
+  }
+  return {
+    balls,
+    patterns,
+    totalBps: scorer.totalBps,
+    storms: scorer.storms,
+    jackpots: scorer.jackpots,
+    finalState: scorer.state,
+  }
 }
 
 /** Round payout in MIST: bet × totalBps / (ballCount × 10 000), rounded down (as the contract pays). */
