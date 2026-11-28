@@ -37,16 +37,19 @@ Rule: **only `physics/` knows the rules of the machine.** Everyone else imports 
 
 ## 2. Flow A: drawing the board ✅
 
-> During play, `PachinkoCanvas` also calls `drawBalls` with the current frame (see Flow D).
+> During play, `PachinkoCanvas` also draws the current frame's balls and effects (see Flow D).
 
 ```
 DEFAULT_CONFIG ──┬─▶ buildPins(config)      ─▶ pin centres ─┐
 (config.ts)      ├─▶ buildWalls(config)     ─▶ wall boxes  ─┤
-                 ├─▶ buildDividers(config)  ─▶ divider boxes┼─▶ drawBoard(ctx, config, scale)
+                 ├─▶ buildDividers(config)  ─▶ divider boxes┼─▶ drawBoard(ctx, config, scale, labels)
                  └─▶ pocketCentres(config)  ─▶ label points ┘        (frontend/src/game)
+deployment House multipliers ─▶ payTableFor ─▶ pocketTiers / formatMultiplier ─▶ labels (小/中/大, ×n)
                                                                           │
-App.tsx ─▶ <PachinkoCanvas config> ─▶ sets canvas size/DPR ─▶ calls ──────┘
+App.tsx ─▶ <PachinkoCanvas config payTable> ─▶ size/DPR ─▶ drawBoard once into an offscreen layer
 ```
+
+Look only: the board is the same geometry the physics uses; colours in `game/theme.ts`.
 
 `validateConfig(config)` checks the config is playable (returns `[]` when valid).
 `ballsPerSecond(config)` is a helper for display and tests.
@@ -91,8 +94,11 @@ OnchainPanel: seed on-chain (Flow G)       Replay form ─▶ checkSeed / checkR
             status = playing; requestAnimationFrame loop:
               tick = tickAt(now − startedAt, 120)          (stops at endTick → done)
                       │
+        App passes { result, tick } to <PachinkoCanvas>, which draws each frame:
+          static layer → pocketGlow(landingEvents) → trailFor → drawBalls(frames[frameIndexAt(tick)])
+            → particlesFor (sparks) → drawScoreDisplays(liveScore)       (game/effects.ts, drawEffects.ts)
+          landedBetween(previous tick, tick) → playLanding chimes; endTick → playFanfare   (game/sound.ts)
         App derives from { result, tick }:
-          frameIndexAt(tick) → frames[i].balls ─▶ <PachinkoCanvas balls> → drawBoard + drawBalls
           tallyAt(outcomes, landedAtTick, tick) ─▶ <ResultPanel tally>   (+ operator's claimed counts once done)
           status == done ─▶ show resultHash
 ```
@@ -247,10 +253,14 @@ loop, one transaction at a time, so they never compete for the key's gas coin.
 
 | Function / component | File | Does | Status |
 |---|---|---|---|
-| `App` | App.tsx | Play / Verify views over one board (both stay mounted; `#verify/<round>` opens Verify). Play: AuthPanel, OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; derives balls + tally from {result, tick}; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
-| `PachinkoCanvas` | game/PachinkoCanvas.tsx | canvas element, DPR, calls drawBoard + drawBalls each frame | ✅ |
-| `drawBoard` / `boardPixelSize` | game/drawBoard.ts | paints the static board | ✅ |
-| `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top | ✅ |
+| `App` | App.tsx | Play / Verify views over one board (both stay mounted; `#verify/<round>` opens Verify). Play: AuthPanel, OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
+| `PachinkoCanvas` | game/PachinkoCanvas.tsx | the machine: canvas (DPR), static board cached offscreen, then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
+| `drawBoard` / `boardPixelSize` | game/drawBoard.ts | paints the static board: red lacquer frame, ivory face with wave pattern, brass pins, tier-coloured pockets labelled 小/中/大 + multiplier | ✅ |
+| `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top (chrome shading) | ✅ |
+| `payTableFor` / `pocketTiers` / `tierOf` / `formatMultiplier` | game/payTable.ts | deployment House multipliers → per-pocket tier and label (display only; the contract pays) | ✅ |
+| `landingEvents` / `pocketGlow` / `particlesFor` / `trailFor` / `landedBetween` / `liveScore` | game/effects.ts | pure effect state from {result, tick}: recent landings, glow, deterministic sparks, trails, balls landed + winnings (contract payout rule) | ✅ |
+| `drawPocketGlow` / `drawTrails` / `drawParticles` / `drawScoreDisplays` | game/drawEffects.ts | paints the effects and the 玉 / 勝 displays | ✅ |
+| `playLanding` / `playFanfare` / `setMuted` | game/sound.ts | Web Audio plucks (in-sen scale), unlocked on first pointer press; mute remembered in localStorage | ✅ |
 | `tickAt` / `frameIndexAt` / `tallyAt` / `countOutcomes` | game/playback.ts | real time → tick → frame to show; pocket counts so far; final counts per pocket + never landed (operator's claim) | ✅ |
 | `useRound` | hooks/useRound.ts | start(seed, roundId): runRound, then rAF playback; status idle → simulating → playing → done / error; resolves with the `RoundResult` when playback ends (null if cut short) | ✅ |
 | `ResultPanel` | components/ResultPanel.tsx | **Board result**: status, landed count, tally bars, never-landed row, round, seed and board hash (Copy); once the balls are down, the operator's claimed counts in an Operator column (differences red, summary line) | ✅ |

@@ -1,0 +1,25 @@
+{
+  "network": "testnet",
+  "packageId": "0xaea5bf79410a0dbd2c0d0af5bf611d11e2f4469b46f659ac5c7c89cdab305c58",
+  "gameId": "0x7f81fad0fa0253c1aa2fa096c03d6c912a147c5a4870f7eb3c68e0101bc74386",
+  "houseId": "0x5f602fdb33e18641055e28b23434b6bdea62e2b931a75b18645ccd5cdff6710b",
+  "adminCapId": "0x7afb0754fd373a630fdd291224e73741307e3f3c8763cd2db3c0ca679342d76e",
+  "operatorCapId": "0xbd238bf521e19eccdb4387129a47658d3e78f7b48c683a875b012123828637bb",
+  "house": {
+    "multipliersBps": [
+      "10000",
+      "10000",
+      "10000",
+      "10000",
+      "10000",
+      "10000",
+      "10000"
+    ],
+    "ballsPerRound": "100",
+    "operatorBondMist": "10000000",
+    "challengerBondMist": "10000000",
+    "challengeWindowMs": "30000",
+    "verifierStakeMist": "20000000",
+    "voteWindowMs": "60000"
+  }
+}

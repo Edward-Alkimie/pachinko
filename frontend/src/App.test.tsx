@@ -11,8 +11,13 @@ import App from './App'
 function stubCanvas() {
   const calls = { arc: 0 }
   const noop = () => {}
+  const gradient = { addColorStop: noop }
   const ctx = new Proxy({} as Record<string, unknown>, {
-    get: (_t, prop) => (prop === 'arc' ? () => calls.arc++ : noop),
+    get: (_t, prop) => {
+      if (prop === 'arc') return () => calls.arc++
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return () => gradient
+      return noop
+    },
     set: () => true,
   })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
