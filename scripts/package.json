@@ -7,6 +7,8 @@
     "deploy:testnet": "tsx src/deploy.ts",
     "bet:testnet": "tsx src/bet.ts",
     "verifiers:setup": "tsx src/verifiersSetup.ts",
+    "export:layout": "tsx src/godot/exportLayout.ts",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -17,6 +19,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "tsx": "^4.19.0",
-    "typescript": "~5.8.3"
+    "typescript": "~5.8.3",
+    "vitest": "^5.1.0"
   }
 }

@@ -221,6 +221,28 @@ loop, one transaction at a time, so they never compete for the key's gas coin.
 
 ---
 
+## 4d. Flow H: Lantern Falls machine v2 (Godot → layout) 🚧 (phase 0 ✅)
+
+The v2 machine is designed in Godot (`godot/lantern-falls-v3`) and exported once to plain
+numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from that file.
+
+```
+ godot/lantern-falls-v3/
+   main.tscn  (nodes, transforms, collision shapes, saved settings)
+   main.gd    (@export defaults, BALL_R, POCKET_NAMES, HOARD)
+   project.godot (tick rate, gravity, damping)
+        │  npm run export:layout   (scripts/src/godot)
+        │  parseScene → globalTransforms → sliceShape (cut at z = 0) + readSettings
+        ▼
+ physics/src/layouts/lanternFalls.ts   LANTERN_FALLS: MachineLayout   (generated, no Math.sin at runtime)
+   fixed parts · gear · windmills · golem arms · sensors · pockets · launch point · settings
+        │  validateLayout → []        godot.test.ts: export is current (source sha256)
+        ▼
+ ⏳ physics v2 runRound  ·  ⏳ three.js scene  ·  ⏳ scoring (calm / storm / patterns)
+```
+
+---
+
 ## 5. Function index
 
 ### `physics/` (shared)
@@ -248,6 +270,8 @@ loop, one transaction at a time, so they never compete for the key's gas coin.
 | `OUTCOME_NONE` | runRound.ts | constant `-1` (ball never landed) | everyone reading outcomes | ✅ |
 | `encodeRoundResult` | hash.ts | {version, seed, roundId, outcomes} → bytes | hashRoundResult, (later) contract | ✅ |
 | `hashRoundResult` | hash.ts | same → SHA-256 hex | runRound, backend, verifier | ✅ |
+| `LANTERN_FALLS` | layouts/lanternFalls.ts | — → `MachineLayout` (generated from Godot by `npm run export:layout`) | (next) physics v2, three.js view | ✅ |
+| `validateLayout` | layout.ts | layout → `string[]` problems | exporter, tests | ✅ |
 
 ### `frontend/`
 
@@ -372,6 +396,10 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `connect` / `execute` | src/sui.ts | gRPC client + signer; sign, print digest, fail on abort, wait for indexing | ✅ |
 | `buildPackage` / `publishedPackageId` / `createdObjectId` / `readEvent` | src/sui.ts | compiled modules for publish; ids of created objects; decode BCS events | ✅ |
 | `loadEnv` | src/env.ts | settings from `.env` (`SUI_PRIVATE_KEY` required) | ✅ |
+| `main` / `sourceHash` / `toSource` | src/godot/exportLayout.ts | `npm run export:layout [-- <dir>]`: Godot project → `physics/src/layouts/lanternFalls.ts` (validated; prints part counts and skipped bodies) | ✅ |
+| `extractLayout` / `sliceShape` / `surfaceFor` / `readSettings` / `readProject` | src/godot/extractLayout.ts | scene + script + project text → `MachineLayout`: shapes cut through z = 0, surfaces per piece (main.gd `bounce_for`), settings (main.tscn overrides main.gd), Godot defaults | ✅ |
+| `parseScene` / `globalTransforms` / `compose` / `parseLiteral` | src/godot/tscn.ts | `.tscn` text → resources + node tree; world transforms | ✅ |
+| `parseExports` / `parseConsts` | src/godot/gdscript.ts | GDScript → `@export` defaults / literal constants | ✅ |
 
 ---
 

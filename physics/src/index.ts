@@ -32,5 +32,18 @@ export {
 export type { Launch } from './seed'
 export { encodeRoundResult, hashRoundResult } from './hash'
 export type { RoundResultInput } from './hash'
+export { validateLayout } from './layout'
+export { LANTERN_FALLS } from './layouts/lanternFalls'
+export type {
+  BodyPart,
+  Box as LayoutBox,
+  Circle,
+  FixedPart,
+  GodotSettings,
+  MachineLayout,
+  Sensors,
+  Shape2D,
+  Surface,
+} from './layout'
 export { OUTCOME_NONE, initPhysics, runRound } from './runRound'
 export type { BallPosition, Frame, RoundOptions, RoundResult } from './runRound'
