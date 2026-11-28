@@ -16,6 +16,7 @@ function round(status: RoundStatus, configVersion = VERSION): RoundView {
     betMist: 10n,
     status,
     submitDeadlineMs: 0,
+    takeDeadlineMs: 0,
   }
 }
 

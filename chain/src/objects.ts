@@ -29,6 +29,8 @@ const RoundBcs = bcs.struct('Round', {
   status: bcs.u8(),
   submit_window_ms: bcs.u64(),
   submit_deadline_ms: bcs.u64(),
+  created_ms: bcs.u64(),
+  take_window_ms: bcs.u64(),
 })
 
 const SubmissionBcs = bcs.struct('Submission', {
@@ -76,6 +78,8 @@ export interface RoundView {
   readonly status: RoundStatus
   /** When the bet becomes refundable if no result was submitted (`0` until seeded). */
   readonly submitDeadlineMs: number
+  /** When the player may reclaim the bet if no operator has taken the round. */
+  readonly takeDeadlineMs: number
 }
 
 export interface SubmissionView {
@@ -106,6 +110,7 @@ export function parseRound(content: Uint8Array): RoundView {
     betMist: BigInt(r.bet),
     status: r.status as RoundStatus,
     submitDeadlineMs: Number(r.submit_deadline_ms),
+    takeDeadlineMs: Number(r.created_ms) + Number(r.take_window_ms),
   }
 }
 

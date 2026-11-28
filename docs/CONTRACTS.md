@@ -18,11 +18,11 @@ Shared interface (object fields, events, signatures): `docs/SPEC.md` §7.
 ## 1. Flow
 
 ```
-player            anyone            operator (OperatorCap)       anyone / AdminCap
-──────            ──────            ──────────────────────       ─────────────────
-create_round ──▶  draw_seed  ──▶    run runRound(seed) off-chain
-(bet locked)      (sui::random,     submit_result(outcomes, hash, bond)
-                   later tx)          └─ sha2_256 checked on-chain
+player            operator (OperatorCap)                           anyone / AdminCap
+──────            ──────────────────────                           ─────────────────
+create_round ──▶  take_round(bond) ──▶ run runRound(seed) off-chain
+(bet locked)      (bond locked, then     submit_result(outcomes, hash)
+                   sui::random seed)       └─ sha2_256 checked on-chain
                                       └─ window starts (sui::clock)
                                                 │
                        ┌────────────────────────┴───────────────────────┐
@@ -38,18 +38,20 @@ create_round ──▶  draw_seed  ──▶    run runRound(seed) off-chain
 ## 2. State machine (`Round.status`)
 
 ```
- BET_LOCKED(0) ──draw_seed──▶ SEEDED(1) ──submit_result──▶ SUBMITTED(2) ──finalize (now ≥ deadline)──▶ FINALIZED(4)
+ BET_LOCKED(0) ──take_round (bond)──▶ SEEDED(1) ──submit_result──▶ SUBMITTED(2) ──finalize (now ≥ deadline)──▶ FINALIZED(4)
                                                                 │
                                                      challenge (now < deadline)
                                                                 ▼
                                                           CHALLENGED(3) ──2 matching votes / admin fallback──▶ FINALIZED(4)
 
- SEEDED(1) ──refund_unsubmitted (now ≥ submit_deadline, no result)──▶ REFUNDED(5)
+ SEEDED(1) ──refund_unsubmitted (now ≥ submit_deadline, no result; bond forfeited)──▶ REFUNDED(5)
+ BET_LOCKED(0) ──reclaim_untaken (now ≥ created + take_window, nobody took it)──▶ REFUNDED(5)
 ```
 
 - There is no cancel function: once a bet is locked, the round can only move forward (fairness rule 3).
-  The one way back is the refund when the operator never submits, and its window is fixed per round
-  before the seed exists (§11.4), so the player cannot use it to undo a losing round.
+  The ways back are the reclaim when no operator takes the round (no seed exists yet) and the refund when
+  the operator never submits; both windows are fixed per round at bet time (§11.4), so the player cannot use
+  them to undo a losing round.
 - Every transition asserts the current status and aborts with a named error (`ESeedAlreadyDrawn`,
   `ENotSeeded`, `ENotSubmitted`, `ENotChallenged`); the ones `verification` drives are `public(package)`.
 
@@ -58,12 +60,13 @@ create_round ──▶  draw_seed  ──▶    run runRound(seed) off-chain
 | Object | Module | Kind | Fields |
 |---|---|---|---|
 | `AdminCap` | round | owned (publisher) | `id` |
-| `Game` | round | shared, one per package | `id`, `next_round_id: u64` (starts at 1), `config_version: String`, `submit_window_ms: u64` (starts at 120 000) |
-| `Round` | round | shared, one per round | `id`, `round_id: u64`, `player: address`, `config_version: String`, `seed: vector<u8>` (empty until drawn, then 32 bytes), `bet: Balance<SUI>`, `status: u8`, `submit_window_ms: u64` (copied from `Game`), `submit_deadline_ms: u64` (set by `draw_seed`) |
+| `Game` | round | shared, one per package | `id`, `next_round_id: u64` (starts at 1), `config_version: String`, `submit_window_ms: u64` (starts at 120 000), `take_window_ms: u64` (starts at 120 000) |
+| `Round` | round | shared, one per round | `id`, `round_id: u64`, `player: address`, `config_version: String`, `seed: vector<u8>` (empty until drawn, then 32 bytes), `bet: Balance<SUI>`, `status: u8`, `submit_window_ms: u64` (copied from `Game`), `submit_deadline_ms: u64` (set when taken), `created_ms: u64`, `take_window_ms: u64` (copied from `Game`) |
 | `OperatorCap` | verification | owned (issued by admin) | `id` |
 | `House` | verification | shared (created by admin) | `id`, `treasury: Balance<SUI>`, `multipliers_bps: vector<u64>` (one per pocket), `balls_per_round: u64`, `operator_bond: u64`, `challenger_bond: u64`, `challenge_window_ms: u64`, `vote_window_ms: u64`, `pool: Pool` |
 | `Pool` | committee | inside `House` | `stake: u64`, `members: vector<address>`, `verifiers: Table<address, Verifier { stake, open_duties }>` |
 | `Dispute` | committee | dynamic field on a challenged `Round` (key `DisputeKey`, removed when settled) | `deadline_ms: u64`, `excluded: vector<address>`, `committee: vector<address>`, `votes: vector<Vote { voter, result_hash }>` |
+| `Take` | verification | dynamic field on a taken `Round` (key `TakeKey`) | `house: ID`, `operator: address`, `bond: Balance<SUI>` (moved into the `Submission`, or forfeited) |
 | `Submission` | verification | dynamic field on `Round` (key `SubmissionKey`) | `house: ID`, `operator: address`, `outcomes: vector<u16>`, `result_hash: vector<u8>`, `deadline_ms: u64`, `operator_bond: Balance<SUI>`, `challenger: Option<address>`, `challenger_bond: Balance<SUI>` |
 
 - `Submission` stays on the round after finalizing (bonds withdrawn), so the final result can be read on-chain.
@@ -76,10 +79,9 @@ create_round ──▶  draw_seed  ──▶    run runRound(seed) off-chain
 `round`
 | Function | Who | From → to |
 |---|---|---|
-| `create_round(game, bet: Coin<SUI>, ctx)` | player | — → BET_LOCKED (shares `Round`) |
-| `entry draw_seed(round, r: &Random, clock, ctx)` (non-public) | anyone | BET_LOCKED → SEEDED (starts the submit window) |
-| `refund_unsubmitted(round, clock, ctx)` | anyone (bet goes to the player) | SEEDED → REFUNDED, now ≥ `submit_deadline_ms` |
-| `set_config_version(&AdminCap, game, version)` / `set_submit_window(&AdminCap, game, ms)` | admin | — (new rounds use them) |
+| `create_round(game, bet: Coin<SUI>, clock, ctx)` | player | — → BET_LOCKED (shares `Round`) |
+| `reclaim_untaken(round, clock, ctx)` | anyone (bet goes to the player) | BET_LOCKED → REFUNDED, now ≥ `created_ms + take_window_ms` |
+| `set_config_version` / `set_submit_window` / `set_take_window` (`&AdminCap`, game, …) | admin | — (new rounds use them) |
 
 `verification`
 | Function | Who | From → to |
@@ -241,7 +243,7 @@ is the source of truth, and Django can mirror rounds later for history.
 ```
 frontend (player wallet)           Sui testnet                     operator (physics-service)
 "Play on-chain" → sign ─────────▶ create_round → BET_LOCKED ─────▶ sees RoundCreated
-                                                                   draw_seed          → SEEDED
+                                                                   take_round (bond)  → SEEDED
 poll Round: seed appears ◀─────── Round.seed ◀───────────────────── runRound(seed, round_id)
 runRound(seed) locally → animate                                   submit_result      → SUBMITTED
 poll Round: status / deadline ◀── window (anyone may challenge)
@@ -249,8 +251,8 @@ show payout ◀──────────────────── Fina
 ```
 
 **Decision: the operator draws the seed.** The player signs once, only `create_round`.
-`draw_seed` stays callable by anyone, so if the operator stalls, the frontend can later offer
-"draw seed" as a fallback (see open decision 4).
+Since the H1 fix (§11.4) the operator *takes* the round with a bond (`take_round`), which draws the seed;
+if no operator takes it, the player reclaims the bet after the take window.
 
 ### Steps (one commit each)
 
@@ -326,7 +328,7 @@ committee fails**. Everything below this line is a proposal to review (with Kevi
 ```
 SUBMITTED ── challenge(bond) ──▶ CHALLENGED, dispute deadline = now + vote_window_ms
                                    │
-          select_committee(Random) │  separate tx (anyone; like draw_seed), draws 3 verifiers
+          select_committee(Random) │  separate tx (anyone; like take_round), draws 3 verifiers
                                    │  from the pool, excluding the operator and the challenger
                                    ▼
                vote(outcomes) ×N   each drawn verifier re-runs the round and posts its outcomes;
@@ -341,7 +343,7 @@ SUBMITTED ── challenge(bond) ──▶ CHALLENGED, dispute deadline = now + 
 ```
 
 Why the draw is its own transaction: if `challenge` drew the committee in the same call, a challenger
-could abort whenever the draw didn't suit them (test-and-abort, the same reason `draw_seed` is separate).
+could abort whenever the draw didn't suit them (test-and-abort, the same reason `take_round` is a non-public entry).
 
 ### 11.2 New state
 
@@ -378,28 +380,31 @@ New events: `CommitteeSelected { round, committee, deadline_ms }`, `Voted { roun
 (verification), `VerifierJoined`, `VerifierLeft`, `VerifierSlashed { verifier, amount }` (committee).
 `Resolved` gains `by_committee: bool`.
 
-### 11.4 Timeout: the operator never submits (`round` module, agreed with Kevin)
+### 11.4 Timeouts: no operator takes the round, or it never submits (H1 fix, built 2026-11-28)
 
-- **Never seeded:** no timeout needed. `draw_seed` is open to anyone, so the player can draw the seed.
-- **Seeded, never submitted:** `draw_seed` sets `submit_deadline_ms = now + submit_window_ms`. After it,
-  anyone may call `round::refund_unsubmitted(round, clock)`: the bet goes back to the player, status
-  `REFUNDED` (5), event `Refunded`. There is no operator bond to take yet (it is posted at submit), so a
-  stalling operator only loses the round. A late result is still accepted as long as nobody has refunded.
-- **The window is fixed per round, before the seed.** The admin sets `submit_window_ms` on the `Game`
-  (`set_submit_window`, starts at 2 minutes), and `create_round` copies it into the `Round`. The first draft
-  read the window from a `House` passed to the refund, but a round is not tied to a House until a result is
-  submitted: a player could pass their own House with a 1 ms window, see the public seed, simulate it, and
-  refund only losing rounds. Copying the window at bet time closes that.
-- **Limits (for the report):**
-  - **The player pays the refund's gas** (about 0.002 SUI), although the operator is the one that failed.
-  - **A colluding operator could stall on purpose** on a colluding player's losing rounds. Today operator and
-    House are the same party, so it has no reason to.
-- **Designed fix, not built (time):** the operator *takes* the round with a bond. `take_round(&OperatorCap, round,
-  house, bond, Random, Clock)` replaces the open `draw_seed`, draws the seed, ties the round to that House and
-  locks the operator bond (which then also covers forgery, so `submit_result` takes none). On a missed submit
-  deadline anyone may refund: the bet goes back to the player with most of the bond, and the caller gets a small
-  tip from it, so sending the refund pays for itself and a stalling operator always loses money. A short
-  timeout before the seed lets the player reclaim a round no operator took (nothing is bonded yet then).
+**The problem (review finding H1).** The seed used to be drawn by an open `draw_seed`, and the operator posted its
+bond only with the result. So it could read the seed, simulate the round, and simply never submit the rounds the
+house would lose: the player only got the bet back (and paid the refund's gas), and the operator lost nothing.
+
+**The fix: the operator takes the round with a bond before the seed exists.**
+- `verification::take_round(&OperatorCap, round, house, bond, &Random, &Clock)` (non-public `entry`) locks the
+  operator bond in a `Take` (dynamic field), ties the round to that House, then draws the seed (BET_LOCKED →
+  SEEDED, event `RoundTaken`). The open `draw_seed` is gone. `submit_result` takes no bond: it moves the take's bond
+  into the `Submission`, and only the operator that took the round, for the same House, may submit
+  (`EWrongOperator`, `EWrongHouse`). The bond then covers a forged result exactly as before.
+- **Missed submit deadline:** anyone may call `verification::refund_unsubmitted(round, clock)` (SEEDED → REFUNDED):
+  the player gets the bet + **90 %** of the bond, the sender of the refund **10 %** (so sending it pays for its gas).
+  Events `Refunded` (the bet) and `BondForfeited`. A stalling operator now always loses money.
+- **Nobody takes the round:** after the take window, anyone may call `round::reclaim_untaken(round, clock)`
+  (BET_LOCKED → REFUNDED, bet to the player). No seed exists yet, so nobody can use it to choose rounds.
+- **Both windows are fixed per round at bet time.** The admin sets `submit_window_ms` and `take_window_ms` on the
+  `Game` (`set_submit_window`, `set_take_window`, both start at 2 minutes) and `create_round` copies them, so
+  nobody can shorten them after seeing a seed. (An earlier draft read the window from a House passed to the refund:
+  a player could pass their own House with a 1 ms window and refund only losing rounds.)
+- **Operator side:** `nextAction` returns `take` for a new round, and only when this operator runs the round's
+  physics version (otherwise it could not submit and would forfeit the bond).
+- **Tests:** `verification_tests::withholding_a_result_costs_the_operator_its_bond` failed before the fix and
+  passes after; `round_tests` cover the take, reclaim and both windows.
 
 ### 11.5 Off-chain pieces (built)
 

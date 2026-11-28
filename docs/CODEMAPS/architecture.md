@@ -25,9 +25,10 @@ Other codemaps: backend.md · frontend.md · data.md · dependencies.md.
 
 ## Round lifecycle (on-chain status)
 ```
-create_round ─▶ BET_LOCKED(0) ─draw_seed (sui::random)─▶ SEEDED(1)
+create_round ─▶ BET_LOCKED(0) ─take_round (operator bond, then sui::random)─▶ SEEDED(1)
   SEEDED ─submit_result (operator bond, hash checked)─▶ SUBMITTED(2)
-  SEEDED ─refund_unsubmitted (after submit window)───▶ REFUNDED(5)
+  SEEDED ─refund_unsubmitted (after submit window; bond → player)─▶ REFUNDED(5)
+  BET_LOCKED ─reclaim_untaken (after take window)─▶ REFUNDED(5)
   SUBMITTED ─finalize (window over)──────────────────▶ FINALIZED(4)
   SUBMITTED ─challenge (challenger bond)─▶ CHALLENGED(3)
      └ select_committee (random 3) → vote ×2 match ─▶ FINALIZED
@@ -38,7 +39,7 @@ create_round ─▶ BET_LOCKED(0) ─draw_seed (sui::random)─▶ SEEDED(1)
 | Actor | Runs | Signs |
 |---|---|---|
 | Player | browser / `bet:testnet` | create_round, challenge, refund |
-| Operator | `npm run operator` | draw_seed, submit_result, finalize |
+| Operator | `npm run operator` | take_round, submit_result, finalize |
 | Arbiter (AdminCap) | same process when key holds AdminCap | resolve_by_admin |
 | Verifiers | `npm run verifier` | select_committee, vote |
 | Admin | `deploy:testnet` | publish, create_house, fund_house |

@@ -101,15 +101,22 @@ Sui testnet, Move 2024. Design and open decisions: `docs/CONTRACTS.md`.
 | `bet` | `Balance<SUI>` | Locked until finalized or refunded |
 | `status` | `u8` | `0` BET_LOCKED · `1` SEEDED · `2` SUBMITTED · `3` CHALLENGED · `4` FINALIZED · `5` REFUNDED |
 | `submit_window_ms` | `u64` | Copied from `Game` at creation (admin-set; starts at 120 000) |
-| `submit_deadline_ms` | `u64` | `0` until seeded, then seed time + `submit_window_ms`; no result by then → refundable |
+| `submit_deadline_ms` | `u64` | `0` until seeded, then seed time + `submit_window_ms`; no result by then → refundable (with the operator bond) |
+| `created_ms` | `u64` | Time of the bet |
+| `take_window_ms` | `u64` | Copied from `Game` at creation (admin-set; starts at 120 000); not taken by `created_ms + take_window_ms` → reclaimable |
 
 Entry functions:
 ```move
-public fun create_round(game: &mut Game, bet: Coin<SUI>, ctx: &mut TxContext)       // → BET_LOCKED
-entry fun draw_seed(round: &mut Round, r: &Random, clock: &Clock, ctx: &mut TxContext) // BET_LOCKED → SEEDED (separate tx)
-public fun refund_unsubmitted(round: &mut Round, clock: &Clock, ctx: &mut TxContext)  // SEEDED → REFUNDED, now ≥ submit_deadline_ms
+public fun create_round(game: &mut Game, bet: Coin<SUI>, clock: &Clock, ctx: &mut TxContext) // → BET_LOCKED
+public fun reclaim_untaken(round: &mut Round, clock: &Clock, ctx: &mut TxContext)  // BET_LOCKED → REFUNDED, now ≥ created_ms + take_window_ms
 public fun set_config_version(_: &AdminCap, game: &mut Game, version: String)
 public fun set_submit_window(_: &AdminCap, game: &mut Game, submit_window_ms: u64)
+public fun set_take_window(_: &AdminCap, game: &mut Game, take_window_ms: u64)
+public fun take_deadline_ms(round: &Round): u64                                    // created_ms + take_window_ms
+```
+The seed is drawn when an operator **takes** the round (`verification::take_round`, §7.2), which locks the operator
+bond first: no seed exists before the operator has something to lose (fix for H1, docs/CONTRACTS.md §11.4).
+```move
 ```
 Events:
 ```move
@@ -118,7 +125,7 @@ SeedDrawn    { round: ID, round_id: u64, seed: vector<u8>, submit_deadline_ms: u
 Refunded     { round: ID, round_id: u64, player: address, amount: u64 }
 ```
 Aborts: `EZeroBet` (0), `ESeedAlreadyDrawn` (1), `ENotSeeded` (2), `ENotSubmitted` (3), `ENotChallenged` (4),
-`ESubmitWindowOpen` (5), `EZeroSubmitWindow` (6).
+`ESubmitWindowOpen` (5), `EZeroSubmitWindow` (6), `ETakeWindowOpen` (7), `EZeroTakeWindow` (8).
 
 ### 7.2 `verification` module
 Outcomes on-chain are `vector<u16>`, one per ball; `0xFFFF` = `-1` (never landed). These are the
@@ -132,14 +139,21 @@ pocket, 10 000 = 1×, max 100×), `balls_per_round`, `operator_bond`, `challenge
 `deadline_ms: u64`, `excluded: vector<address>` (operator, challenger, player: never drawn), `committee: vector<address>`
 (empty until drawn), `votes: vector<Vote { voter, result_hash }>`.
 
+`Take` (dynamic field on a taken `Round`, key `TakeKey()`): `house: ID`, `operator: address`, `bond: Balance<SUI>`.
+Moved into the `Submission` by `submit_result`, or split by `refund_unsubmitted`.
+
 `Submission` (dynamic field on `Round`, key `SubmissionKey()`; kept after settlement as the final result):
 `house: ID`, `operator: address`, `outcomes: vector<u16>`, `result_hash: vector<u8>`, `deadline_ms: u64`,
 `operator_bond`, `challenger: Option<address>`, `challenger_bond`.
 
 Entry functions:
 ```move
+entry fun take_round(_: &OperatorCap, round: &mut Round, house: &House, bond: Coin<SUI>, r: &Random,
+    clock: &Clock, ctx: &mut TxContext)                                                  // BET_LOCKED → SEEDED: bond locked, then seed drawn
 public fun submit_result(_: &OperatorCap, round: &mut Round, house: &House, outcomes: vector<u16>,
-    result_hash: vector<u8>, bond: Coin<SUI>, clock: &Clock, ctx: &mut TxContext)       // SEEDED → SUBMITTED
+    result_hash: vector<u8>, clock: &Clock, ctx: &mut TxContext)                         // SEEDED → SUBMITTED (the taker only; uses the take's bond)
+public fun refund_unsubmitted(round: &mut Round, clock: &Clock, ctx: &mut TxContext)  // SEEDED → REFUNDED, now ≥ submit_deadline_ms:
+                                                                                         // player gets bet + 90 % of the bond, the sender 10 %
 public fun challenge(round: &mut Round, house: &House, bond: Coin<SUI>, clock: &Clock,
     ctx: &mut TxContext)                                                                 // SUBMITTED → CHALLENGED, now < deadline_ms
 public fun finalize(round: &mut Round, house: &mut House, clock: &Clock, ctx: &mut TxContext)
@@ -168,6 +182,8 @@ Payout (placeholder): `payout = bet × Σ multipliers_bps[outcome] / (ball_count
 
 Events:
 ```move
+RoundTaken      { round: ID, round_id: u64, house: ID, operator: address, bond: u64 }
+BondForfeited   { round: ID, round_id: u64, operator: address, to_player: u64, tip: u64, caller: address }
 ResultSubmitted { round: ID, round_id: u64, operator: address, outcomes: vector<u16>, result_hash: vector<u8>, bond: u64, deadline_ms: u64 }
 Challenged      { round: ID, round_id: u64, challenger: address, bond: u64 }
 CommitteeSelected { round: ID, round_id: u64, committee: vector<address>, deadline_ms: u64 }
@@ -177,7 +193,8 @@ Finalized       { round: ID, round_id: u64, player: address, payout: u64, result
 ```
 Aborts: `EInvalidHouseConfig` (0), `EWrongBallCount` (1), `EInvalidOutcome` (2), `EHashMismatch` (3),
 `EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), `EHouseInsolvent` (8),
-`ENoDispute` (9). Wrong status aborts with the `round` errors (§7.1).
+`ENoDispute` (9), `EWrongOperator` (10: only the operator that took the round may submit). Wrong status aborts
+with the `round` errors (§7.1).
 
 `committee` events (the verifier pool):
 ```move
@@ -201,7 +218,7 @@ Everything that talks to the contracts imports this package (scripts, operator, 
   - **Frontend:** `VITE_PACHINKO_DEPLOYMENT=<name>` (same file, read through a Vite glob).
   - **Reading:** `parseDeployment` (browser-safe) checks the shape. In Node, `@pachinko/chain/node` has `deploymentName`,
     `loadDeployment(name?)`, `saveDeployment` and `deploymentNames`.
-- Transaction builders return an unsigned `Transaction`: `createRoundTx`, `drawSeedTx`, `refundUnsubmittedTx`,
+- Transaction builders return an unsigned `Transaction`: `createRoundTx`, `takeRoundTx`, `refundUnsubmittedTx`, `reclaimUntakenTx`,
   `submitResultTx`, `challengeTx`, `selectCommitteeTx`, `voteTx`, `resolveByAdminTx`, `finalizeTx`, `joinPoolTx`,
   `leavePoolTx`, `setUpHouseTx`, `fundHouseTx`. Bonds and the verifier stake are split from gas using the deployment's amounts.
 - Reads: `fetchRound` → `RoundView` (`seed` is `null` until drawn; `submitDeadlineMs`), `fetchSubmission` → `SubmissionView`

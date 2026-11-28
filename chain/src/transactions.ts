@@ -46,38 +46,62 @@ export function fundHouseTx(packageId: string, houseId: string, amountMist: bigi
   return tx
 }
 
-/** Player: lock `betMist` in a new Round. */
+/** Player: lock `betMist` in a new Round (starts its take window). */
 export function createRoundTx(d: Deployment, betMist: bigint): Transaction {
   const tx = new Transaction()
   const [bet] = tx.splitCoins(tx.gas, [betMist])
   tx.moveCall({
     target: `${d.packageId}::round::create_round`,
-    arguments: [tx.object(d.gameId), bet],
+    arguments: [tx.object(d.gameId), bet, tx.object.clock()],
   })
   return tx
 }
 
-/** Anyone (the operator in the app): draw the seed with sui::random; starts the submit window. */
-export function drawSeedTx(d: Deployment, roundObjectId: string): Transaction {
+/**
+ * Operator: take the round for the House, locking the operator bond, which draws the seed with
+ * sui::random and starts the submit window (docs/CONTRACTS.md §11.4).
+ */
+export function takeRoundTx(d: Deployment, roundObjectId: string): Transaction {
   const tx = new Transaction()
+  const [bond] = tx.splitCoins(tx.gas, [BigInt(d.house.operatorBondMist)])
   tx.moveCall({
-    target: `${d.packageId}::round::draw_seed`,
-    arguments: [tx.object(roundObjectId), tx.object.random(), tx.object.clock()],
+    target: `${d.packageId}::verification::take_round`,
+    arguments: [
+      tx.object(d.operatorCapId),
+      tx.object(roundObjectId),
+      tx.object(d.houseId),
+      bond,
+      tx.object.random(),
+      tx.object.clock(),
+    ],
   })
   return tx
 }
 
-/** Anyone: refund the player's bet when no result was submitted by the round's submit deadline. */
+/**
+ * Anyone: the operator took the round but sent no result by the submit deadline. The player gets
+ * the bet + 90 % of the operator bond; the sender of this transaction gets 10 %.
+ */
 export function refundUnsubmittedTx(d: Deployment, roundObjectId: string): Transaction {
   const tx = new Transaction()
   tx.moveCall({
-    target: `${d.packageId}::round::refund_unsubmitted`,
+    target: `${d.packageId}::verification::refund_unsubmitted`,
     arguments: [tx.object(roundObjectId), tx.object.clock()],
   })
   return tx
 }
 
-/** Operator: post outcomes (physics encoding) + result hash (hex) with the operator bond. */
+/** Anyone: no operator took the round by its take deadline; the bet goes back to the player. */
+export function reclaimUntakenTx(d: Deployment, roundObjectId: string): Transaction {
+  const tx = new Transaction()
+  tx.moveCall({
+    target: `${d.packageId}::round::reclaim_untaken`,
+    arguments: [tx.object(roundObjectId), tx.object.clock()],
+  })
+  return tx
+}
+
+/** Operator: post outcomes (physics encoding) + result hash (hex); the bond was locked at take. */
 export function submitResultTx(
   d: Deployment,
   roundObjectId: string,
@@ -85,7 +109,6 @@ export function submitResultTx(
   resultHashHex: string,
 ): Transaction {
   const tx = new Transaction()
-  const [bond] = tx.splitCoins(tx.gas, [BigInt(d.house.operatorBondMist)])
   tx.moveCall({
     target: `${d.packageId}::verification::submit_result`,
     arguments: [
@@ -94,7 +117,6 @@ export function submitResultTx(
       tx.object(d.houseId),
       tx.pure.vector('u16', toOnchainOutcomes(outcomes)),
       tx.pure.vector('u8', fromHex(resultHashHex)),
-      bond,
       tx.object.clock(),
     ],
   })

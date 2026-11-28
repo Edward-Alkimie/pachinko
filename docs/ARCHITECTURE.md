@@ -171,10 +171,10 @@ deploy:testnet → chain/src/deployments/<PACHINKO_DEPLOYMENT>.json
   publish (tx.publish)               ──────▶ init: AdminCap, shared Game
   setUpHouse                         ──────▶ issue_operator_cap, create_house; fund_house
 a round (player + operator, Flow G)
-createRound(bet coin)                ──────▶ round::create_round      → BET_LOCKED    RoundCreated (round_id, config_version)
-drawSeed (separate tx)               ──────▶ round::draw_seed(Random, Clock) → SEEDED SeedDrawn (seed, submit_deadline_ms)
+createRound(bet coin, Clock)         ──────▶ round::create_round      → BET_LOCKED    RoundCreated (round_id, config_version)
+takeRound(bond)  (operator)          ──────▶ verification::take_round(Random, Clock) → SEEDED RoundTaken, SeedDrawn (seed, submit_deadline_ms)
 runRound(seed, round_id)  (physics/, off-chain)
-submitResult(outcomes, hash, bond)   ──────▶ verification::submit_result → SUBMITTED  ResultSubmitted (deadline_ms)
+submitResult(outcomes, hash)         ──────▶ verification::submit_result → SUBMITTED  ResultSubmitted (deadline_ms)
                                               └─ result_hash = sha2_256(SPEC §3 bytes) must match
 wait until deadline_ms
 finalize                             ──────▶ verification::finalize → pay_out → FINALIZED   Finalized (payout)
@@ -188,7 +188,7 @@ Dispute path (Move tests; live in Flow G with `OPERATOR_CHEAT`): `challenge` bef
 ```
 player (OnchainPanel or bet:testnet)            Sui testnet                     physics-service operator (npm run operator)
 createRoundTx → sign ──────────────────────▶ create_round → BET_LOCKED ─────▶ tick: listEvents(RoundCreated) → new round
-                                                                               nextAction(fetchRound) = drawSeed → drawSeedTx
+                                                                               nextAction(fetchRound) = take → takeRoundTx (bond)
 fetchRound every 2 s: status / seed  ◀─────── SEEDED ◀─────────────────────────  nextAction = submit → runRound(seed) → submitResultTx
 replay hash vs fetchSubmission hash           SUBMITTED (window) ◀──────────── nextAction = wait until deadline + 3 s
   └─ challengeTx (player decides) ─────────▶ CHALLENGED ─────────────────────▶ committee votes; after the vote deadline: arbiter fallback → resolveByAdminTx
@@ -389,8 +389,9 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | Function | Module | Does | Owner | Status |
 |---|---|---|---|---|
 | `create_round` | round | lock bet in a new shared `Round` (→ BET_LOCKED), copies `config_version` + `submit_window_ms`, emit `RoundCreated` | Kevin | ✅ |
-| `draw_seed` | round | non-public `entry`; 32 bytes from `sui::random` (→ SEEDED), sets `submit_deadline_ms`, emit `SeedDrawn` | Kevin | ✅ |
-| `refund_unsubmitted` | round | no result by `submit_deadline_ms`: bet back to the player (SEEDED → REFUNDED), emit `Refunded` | Kevin (written by Kiana) | ✅ |
+| `take_round` | verification | operator, non-public `entry`: locks the operator bond (`Take`), then 32 bytes from `sui::random` (→ SEEDED), sets `submit_deadline_ms`; emits `RoundTaken`, `SeedDrawn` | Kevin | ✅ |
+| `reclaim_untaken` | round | nobody took the round by `created_ms + take_window_ms`: bet back to the player (BET_LOCKED → REFUNDED) | Kevin | ✅ |
+| `refund_unsubmitted` | verification | taken, no result by `submit_deadline_ms`: bet + 90 % of the operator bond to the player, 10 % to the sender (SEEDED → REFUNDED); emits `Refunded`, `BondForfeited` (H1 fix) | Kevin | ✅ |
 | `set_config_version` / `set_submit_window` | round | admin: physics version / submit window for new rounds | Kevin | ✅ |
 | `mark_submitted` / `mark_challenged` / `finalize_unchallenged` / `finalize_disputed` | round | `public(package)` status transitions used by `verification` | Kevin | ✅ |
 | `issue_operator_cap` / `create_house` / `fund_house` / `withdraw_house` | verification | admin setup: operator, payout table, bonds, window, treasury | Kiana | ✅ |
@@ -412,7 +413,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 |---|---|---|---|---|
 | `parseDeployment` | deployment.ts | JSON → checked `Deployment` (ids + House settings) | everything | ✅ |
 | `deploymentName` / `loadDeployment` / `saveDeployment` / `deploymentNames` | node.ts (`@pachinko/chain/node`) | `PACHINKO_DEPLOYMENT` → `deployments/<name>.json` (one per teammate) | scripts, operator | ✅ |
-| `createRoundTx` / `drawSeedTx` / `refundUnsubmittedTx` / `submitResultTx` / `challengeTx` / `selectCommitteeTx` / `voteTx` / `resolveByAdminTx` / `finalizeTx` / `joinPoolTx` / `leavePoolTx` / `setUpHouseTx` / `fundHouseTx` | transactions.ts | deployment + args → unsigned `Transaction` | scripts, operator, frontend | ✅ |
+| `createRoundTx` / `takeRoundTx` / `refundUnsubmittedTx` / `reclaimUntakenTx` / `submitResultTx` / `challengeTx` / `selectCommitteeTx` / `voteTx` / `resolveByAdminTx` / `finalizeTx` / `joinPoolTx` / `leavePoolTx` / `setUpHouseTx` / `fundHouseTx` | transactions.ts | deployment + args → unsigned `Transaction` | scripts, operator, frontend | ✅ |
 | `fetchRound` / `parseRound` / `fetchSubmission` / `parseSubmission` / `fetchDispute` / `parseDispute` / `fetchPoolMembers` / `parsePoolMembers` / `RoundStatus` | objects.ts | object id → `RoundView` / `SubmissionView` / `DisputeView`; House → pool members (BCS) | operator, arbiter, verifier, frontend | ✅ |
 | event layouts + `eventType` | events.ts | BCS event schemas (round, verification, committee), `0xpkg::module::Name` | scripts, operator, frontend | ✅ |
 | `toOnchainOutcomes` / `fromOnchainOutcomes` | outcomes.ts | `-1` ↔ `0xFFFF` | transactions, objects | ✅ |

@@ -3,14 +3,15 @@ import type { Deployment } from '../src/deployment'
 import {
   challengeTx,
   createRoundTx,
-  drawSeedTx,
   finalizeTx,
   joinPoolTx,
   leavePoolTx,
+  reclaimUntakenTx,
   refundUnsubmittedTx,
   resolveByAdminTx,
   selectCommitteeTx,
   submitResultTx,
+  takeRoundTx,
   voteTx,
 } from '../src/transactions'
 
@@ -32,6 +33,11 @@ const D: Deployment = {
   },
 }
 
+/** How many coins the transaction splits from gas (the bet or a bond). */
+function splitAmounts(tx: ReturnType<typeof createRoundTx>): number {
+  return tx.getData().commands.filter((c) => c.SplitCoins).length
+}
+
 function moveCallTargets(tx: ReturnType<typeof createRoundTx>): string[] {
   return tx
     .getData()
@@ -42,17 +48,23 @@ describe('transaction builders', () => {
   it('call the matching contract functions', () => {
     const pkg = '0x0000000000000000000000000000000000000000000000000000000000000001'
     expect(moveCallTargets(createRoundTx(D, 5n))).toEqual([`${pkg}::round::create_round`])
-    expect(moveCallTargets(drawSeedTx(D, '0x9'))).toEqual([`${pkg}::round::draw_seed`])
+    expect(moveCallTargets(takeRoundTx(D, '0x9'))).toEqual([`${pkg}::verification::take_round`])
     expect(moveCallTargets(submitResultTx(D, '0x9', [-1, 0], 'ab'))).toEqual([
       `${pkg}::verification::submit_result`,
     ])
     expect(moveCallTargets(finalizeTx(D, '0x9'))).toEqual([`${pkg}::verification::finalize`])
-    expect(moveCallTargets(refundUnsubmittedTx(D, '0x9'))).toEqual([`${pkg}::round::refund_unsubmitted`])
+    expect(moveCallTargets(refundUnsubmittedTx(D, '0x9'))).toEqual([`${pkg}::verification::refund_unsubmitted`])
+    expect(moveCallTargets(reclaimUntakenTx(D, '0x9'))).toEqual([`${pkg}::round::reclaim_untaken`])
     expect(moveCallTargets(challengeTx(D, '0x9'))).toEqual([`${pkg}::verification::challenge`])
     expect(moveCallTargets(selectCommitteeTx(D, '0x9'))).toEqual([`${pkg}::verification::select_committee`])
     expect(moveCallTargets(voteTx(D, '0x9', [0, -1]))).toEqual([`${pkg}::verification::vote`])
     expect(moveCallTargets(resolveByAdminTx(D, '0x9', [0, -1]))).toEqual([`${pkg}::verification::resolve_by_admin`])
     expect(moveCallTargets(joinPoolTx(D))).toEqual([`${pkg}::verification::join_pool`])
     expect(moveCallTargets(leavePoolTx(D, '0x7'))).toEqual([`${pkg}::verification::leave_pool`])
+  })
+
+  it('locks the operator bond when the round is taken, not when the result is submitted', () => {
+    expect(splitAmounts(takeRoundTx(D, '0x9'))).toBe(1)
+    expect(splitAmounts(submitResultTx(D, '0x9', [-1, 0], 'ab'))).toBe(0)
   })
 })

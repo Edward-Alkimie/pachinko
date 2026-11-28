@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { RoundStatus, parseDispute, parseRound, parseSubmission } from '../src/objects'
 
 // Real BCS bytes read from testnet. The Round: round 1 of the 2026-11-21 deployment (package 0xfee9…e202),
-// seeded, with its submit deadline. The Submission: the honest run of 2026-11-17 (layout unchanged since).
-// They pin our layouts to what Move actually stores.
+// seeded, with its submit deadline, followed by the two fields the H1 fix added (created_ms, take_window_ms:
+// written here until the redeploy gives real bytes). The Submission: the honest run of 2026-11-17 (layout
+// unchanged since). They pin our layouts to what Move actually stores.
 const ROUND_BCS = [
   '188afd7176dde1185a6f5bd537c5e0ecafdf63b0909a7ff7266ef4b2019369640100000000000000758488b191a77182',
   '3ea215efe10e44d7f8112524e994f3fcf686afdce89106630f70616368696e6b6f2d76302e312e3020ee539a4b641185',
   'fad98ba6aee595191cec39d81cba6252278db43978b653da60809698000000000001c0d4010000000000e03283ffa1010000',
+  '205e81ffa1010000', // created_ms = 1 795 288 030 752
+  'c0d4010000000000', // take_window_ms = 120 000
 ].join('')
 const SUBMISSION_BCS = [
   '3220f0027d376f7af2b71a9fc83339e78a6e22534788e4075b42ed32ef98548c758488b191a771823ea215efe10e44d7',
@@ -41,6 +44,7 @@ describe('parseRound', () => {
     expect(round.betMist).toBe(10_000_000n)
     expect(round.status).toBe(RoundStatus.Seeded)
     expect(round.submitDeadlineMs).toBe(1_795_288_150_752)
+    expect(round.takeDeadlineMs).toBe(1_795_288_030_752 + 120_000)
   })
 })
 

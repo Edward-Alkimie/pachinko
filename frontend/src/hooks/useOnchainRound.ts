@@ -36,6 +36,7 @@ import {
   findCommitteeVotes,
   findFinalized,
   findResolved,
+  reclaimUntakenTx,
   refundUnsubmittedTx,
   type Deployment,
 } from '@pachinko/chain'
@@ -105,6 +106,8 @@ export interface OnchainState {
   readonly paidHash: string | null
   /** When the bet becomes refundable if no result was submitted (`0` until seeded). */
   readonly submitDeadlineMs: number
+  /** When the bet may be reclaimed if no operator has taken the round (`0` until read). */
+  readonly takeDeadlineMs: number
   /** The committee vote: live while the round is challenged, then as it was settled. */
   readonly dispute: DisputeState | null
   /** The wallet is signing this action. */
@@ -131,6 +134,7 @@ const INITIAL: OnchainState = {
   submittedOutcomes: null,
   paidHash: null,
   submitDeadlineMs: 0,
+  takeDeadlineMs: 0,
   dispute: null,
   walletAction: null,
   actionError: null,
@@ -198,13 +202,18 @@ export function settledCheck(check: ReplayCheck, final: boolean, resolution: Res
   return check
 }
 
-/** The player may take the bet back: seeded, no result, and the submit deadline has passed. */
+/**
+ * The player may take the bet back: either no operator took the round by its take deadline
+ * (reclaim: the bet), or the operator took it but sent no result by the submit deadline
+ * (refund: the bet + 90 % of the operator's bond).
+ */
 export function canRefund(
-  state: Pick<OnchainState, 'phase' | 'submitDeadlineMs' | 'refundDigest'>,
+  state: Pick<OnchainState, 'phase' | 'submitDeadlineMs' | 'takeDeadlineMs' | 'refundDigest'>,
   nowMs: number,
 ): boolean {
-  const pastDeadline = state.submitDeadlineMs > 0 && nowMs >= state.submitDeadlineMs
-  return state.phase === 'waitingResult' && pastDeadline && !state.refundDigest
+  if (state.refundDigest) return false
+  if (state.phase === 'waitingSeed') return state.takeDeadlineMs > 0 && nowMs >= state.takeDeadlineMs
+  return state.phase === 'waitingResult' && state.submitDeadlineMs > 0 && nowMs >= state.submitDeadlineMs
 }
 
 /** Each drawn verifier's vote, compared with the page's own replay. */
@@ -315,7 +324,7 @@ export function useOnchainRound(
         }))
         return { settled: true, seedPlayed }
       }
-      setState((s) => ({ ...s, phase, submitDeadlineMs }))
+      setState((s) => ({ ...s, phase, submitDeadlineMs, takeDeadlineMs: round.takeDeadlineMs }))
       return { settled: phase === 'refunded', seedPlayed }
     },
     [dAppKit, deployment, playSeed],
@@ -402,10 +411,18 @@ export function useOnchainRound(
     if (state.roundObjectId) await sign('challenge', challengeTx(deployment, state.roundObjectId))
   }, [deployment, sign, state.roundObjectId])
 
-  /** Takes the bet back when the operator missed the round's submit deadline. */
+  /**
+   * Takes the bet back: reclaims it when no operator took the round, or (once the operator missed
+   * the submit deadline) refunds it with 90 % of the operator's bond.
+   */
   const refund = useCallback(async () => {
-    if (state.roundObjectId) await sign('refund', refundUnsubmittedTx(deployment, state.roundObjectId))
-  }, [deployment, sign, state.roundObjectId])
+    if (!state.roundObjectId) return
+    const tx =
+      state.phase === 'waitingSeed'
+        ? reclaimUntakenTx(deployment, state.roundObjectId)
+        : refundUnsubmittedTx(deployment, state.roundObjectId)
+    await sign('refund', tx)
+  }, [deployment, sign, state.phase, state.roundObjectId])
 
   return { state, play, challenge, refund, replayAgain }
 }

@@ -48,14 +48,29 @@ describe('settlement', () => {
     expect(settlement(state, ME, BET, BOND)?.netMist).toBe(-10n)
   })
 
-  it('refunded: the bet comes back, net zero', () => {
-    const state = { phase: 'refunded' as const, payoutMist: null, challengeDigest: null, resolution: null }
-    expect(settlement(state, ME, BET, BOND)).toEqual({
+  const refunded = {
+    phase: 'refunded' as const,
+    payoutMist: null,
+    challengeDigest: null,
+    resolution: null,
+    submitDeadlineMs: 0,
+    refundDigest: null,
+  }
+
+  it('reclaimed (no operator took the round): the bet comes back, net zero', () => {
+    expect(settlement(refunded, ME, BET, BOND, 50n)).toEqual({
       lines: [
         { label: 'Bet', mist: -10n },
         { label: 'Refund', mist: 10n },
       ],
       netMist: 0n,
     })
+  })
+
+  it('refunded after the operator missed its deadline: + 90 % of its bond, + the 10 % tip if this page sent it', () => {
+    const taken = { ...refunded, submitDeadlineMs: 1_000 }
+    expect(settlement(taken, ME, BET, BOND, 50n)?.lines.at(-1)).toEqual({ label: 'Operator bond (forfeited)', mist: 45n })
+    expect(settlement(taken, ME, BET, BOND, 50n)?.netMist).toBe(45n)
+    expect(settlement({ ...taken, refundDigest: 'TX' }, ME, BET, BOND, 50n)?.netMist).toBe(50n)
   })
 })

@@ -31,6 +31,7 @@ function round(seed: Uint8Array | null, configVersion = DEFAULT_CONFIG.version):
     betMist: 0n,
     status: RoundStatus.Finalized,
     submitDeadlineMs: 0,
+    takeDeadlineMs: 0,
   }
 }
 

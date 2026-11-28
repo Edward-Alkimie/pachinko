@@ -1,6 +1,9 @@
-/// Verification module: optimistic settlement of a seeded round.
+/// Verification module: taking a round and optimistic settlement of its result.
 ///
-///   submit_result (operator bond, hash checked) → challenge window (sui::clock)
+///   take_round (operator bond locked, seed drawn with sui::random)
+///     └─ no result by the submit deadline → refund_unsubmitted: player gets the bet + 90 % of the
+///        bond, the caller 10 % (an operator that withholds a losing round always loses money)
+///   submit_result (the bond from the take, hash checked) → challenge window (sui::clock)
 ///     ├─ no challenge, window over → finalize: pay player, return operator bond
 ///     └─ challenge (challenger bond) → select_committee (sui::random, separate tx) → vote × 3
 ///          ├─ 2 matching votes → settled by the committee (§11.3 rewards and slashing)
@@ -38,6 +41,7 @@ const EWindowClosed: u64 = 6;
 const EWindowOpen: u64 = 7;
 const EHouseInsolvent: u64 = 8;
 const ENoDispute: u64 = 9;
+const EWrongOperator: u64 = 10;
 
 // === Constants ===
 
@@ -49,6 +53,10 @@ const RESULT_TAG: vector<u8> = b"PACHINKO-RESULT-V1";
 const BPS: u128 = 10_000;
 /// 100×. Keeps `bet × Σ multipliers` far inside u128.
 const MAX_MULTIPLIER_BPS: u64 = 1_000_000;
+/// Seed length in bytes (docs/SPEC.md §2).
+const SEED_BYTES: u16 = 32;
+/// Share of a forfeited operator bond paid to whoever sends the refund (the rest goes to the player).
+const REFUND_TIP_PERCENT: u64 = 10;
 
 // === Objects ===
 
@@ -71,6 +79,16 @@ public struct House has key {
     pool: Pool,
 }
 
+/// Dynamic-field key of the `Take` on a taken `Round` (moved into the `Submission`, or forfeited).
+public struct TakeKey() has copy, drop, store;
+
+/// An operator took the round: its bond is locked before the seed exists.
+public struct Take has store {
+    house: ID,
+    operator: address,
+    bond: Balance<SUI>,
+}
+
 /// Dynamic-field key of the `Submission` on a `Round`.
 public struct SubmissionKey() has copy, drop, store;
 
@@ -91,6 +109,24 @@ public struct Submission has store {
 }
 
 // === Events ===
+
+public struct RoundTaken has copy, drop {
+    round: ID,
+    round_id: u64,
+    house: ID,
+    operator: address,
+    bond: u64,
+}
+
+/// The operator missed the submit deadline: its bond went to the player and the refund's sender.
+public struct BondForfeited has copy, drop {
+    round: ID,
+    round_id: u64,
+    operator: address,
+    to_player: u64,
+    tip: u64,
+    caller: address,
+}
 
 public struct ResultSubmitted has copy, drop {
     round: ID,
@@ -211,23 +247,51 @@ public fun leave_pool(house: &mut House, ctx: &mut TxContext): Coin<SUI> {
 
 // === Operator ===
 
-/// Posts the round's outcomes and their hash, locks the operator bond and starts the
-/// challenge window (SEEDED → SUBMITTED). Aborts unless `result_hash` is the SPEC hash of
-/// `outcomes` for this round's seed, id and config version.
+/// Takes a round for `house`: locks the operator bond, then draws the 32-byte seed from on-chain
+/// randomness (BET_LOCKED → SEEDED) and starts the submit window. The bond is at stake before the
+/// seed exists, so withholding a losing round costs it (`refund_unsubmitted`). Non-public `entry`
+/// so no other Move code can call it and abort on a seed it dislikes.
+entry fun take_round(
+    _: &OperatorCap,
+    round: &mut Round,
+    house: &House,
+    bond: Coin<SUI>,
+    r: &Random,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    assert!(bond.value() == house.operator_bond, EWrongBond);
+    let mut generator = r.new_generator(ctx);
+    round.mark_seeded(generator.generate_bytes(SEED_BYTES), clock);
+    event::emit(RoundTaken {
+        round: object::id(round),
+        round_id: round.round_id(),
+        house: object::id(house),
+        operator: ctx.sender(),
+        bond: bond.value(),
+    });
+    df::add(round.uid_mut(), TakeKey(), Take { house: object::id(house), operator: ctx.sender(), bond: bond.into_balance() });
+}
+
+/// Posts the round's outcomes and their hash and starts the challenge window
+/// (SEEDED → SUBMITTED). The bond locked by `take_round` now backs the result. Only the operator
+/// that took the round, for the same house, may submit. Aborts unless `result_hash` is the SPEC
+/// hash of `outcomes` for this round's seed, id and config version.
 public fun submit_result(
     _: &OperatorCap,
     round: &mut Round,
     house: &House,
     outcomes: vector<u16>,
     result_hash: vector<u8>,
-    bond: Coin<SUI>,
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
     round.mark_submitted();
     assert_valid_outcomes(house, &outcomes);
     assert!(round_result_hash(round, &outcomes) == result_hash, EHashMismatch);
-    assert!(bond.value() == house.operator_bond, EWrongBond);
+    let Take { house: taken_for, operator, bond } = df::remove(round.uid_mut(), TakeKey());
+    assert!(taken_for == object::id(house), EWrongHouse);
+    assert!(operator == ctx.sender(), EWrongOperator);
 
     let deadline_ms = clock.timestamp_ms() + house.challenge_window_ms;
     event::emit(ResultSubmitted {
@@ -245,13 +309,39 @@ public fun submit_result(
         outcomes,
         result_hash,
         deadline_ms,
-        operator_bond: bond.into_balance(),
+        operator_bond: bond,
         challenger: option::none(),
         challenger_bond: balance::zero(),
     });
 }
 
 // === Anyone ===
+
+/// The operator took the round but missed the submit deadline: refunds the bet and forfeits the
+/// operator bond (SEEDED → REFUNDED). The player gets the bet + 90 % of the bond; the sender of this
+/// transaction gets 10 %, so sending the refund pays for itself. Anyone may call it.
+#[allow(lint(self_transfer))] // the tip is meant for whoever sends the refund
+public fun refund_unsubmitted(round: &mut Round, clock: &Clock, ctx: &mut TxContext) {
+    let bet = round.mark_refunded(clock);
+    let Take { house: _, operator, mut bond } = df::remove(round.uid_mut(), TakeKey());
+    let tip_amount = bond.value() * REFUND_TIP_PERCENT / 100;
+    let tip = bond.split(tip_amount);
+    let tip_value = tip.value();
+    let mut to_player = bet;
+    let bond_to_player = bond.value();
+    to_player.join(bond);
+    transfer::public_transfer(coin::from_balance(to_player, ctx), round.player());
+    if (tip_value > 0) transfer::public_transfer(coin::from_balance(tip, ctx), ctx.sender())
+    else tip.destroy_zero();
+    event::emit(BondForfeited {
+        round: object::id(round),
+        round_id: round.round_id(),
+        operator,
+        to_player: bond_to_player,
+        tip: tip_value,
+        caller: ctx.sender(),
+    });
+}
 
 /// Disputes the submitted result during the window by locking the challenger bond
 /// (SUBMITTED → CHALLENGED) and opens the committee vote, which runs for `vote_window_ms`.

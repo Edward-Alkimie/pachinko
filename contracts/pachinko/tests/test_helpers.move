@@ -2,7 +2,8 @@
 #[test_only]
 module pachinko::test_helpers;
 
-use pachinko::round::{Self, Game, Round};
+use pachinko::round::{Self, AdminCap, Game, Round};
+use pachinko::verification::{Self, House, OperatorCap};
 use sui::clock::Clock;
 use sui::coin;
 use sui::random::Random;
@@ -37,19 +38,56 @@ public fun begin(): Scenario {
 public fun create_round(scenario: &mut Scenario, player: address, bet: u64) {
     scenario.next_tx(player);
     let mut game = scenario.take_shared<Game>();
-    round::create_round(&mut game, coin::mint_for_testing<SUI>(bet, scenario.ctx()), scenario.ctx());
+    let clock = scenario.take_shared<Clock>();
+    round::create_round(&mut game, coin::mint_for_testing<SUI>(bet, scenario.ctx()), &clock, scenario.ctx());
+    ts::return_shared(clock);
     ts::return_shared(game);
 }
 
-/// `caller` draws the seed of the most recently created round.
-public fun draw_seed(scenario: &mut Scenario, caller: address) {
-    scenario.next_tx(caller);
+/// Gives `operator` an `OperatorCap` and creates a small unfunded House (7 pockets at 1×, 4 balls,
+/// operator bond `bond`), for tests that only need to take rounds.
+public fun setup_house(scenario: &mut Scenario, operator: address, bond: u64) {
+    scenario.next_tx(ADMIN);
+    let cap = scenario.take_from_sender<AdminCap>();
+    verification::issue_operator_cap(&cap, operator, scenario.ctx());
+    verification::create_house(&cap, vector[10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000], 4, bond, 300, 60_000, 1_000, 120_000, scenario.ctx());
+    scenario.return_to_sender(cap);
+}
+
+/// `operator` takes the most recently created round for the House, locking a `bond`-MIST bond
+/// (this draws the seed).
+public fun take_round(scenario: &mut Scenario, operator: address, bond: u64) {
+    scenario.next_tx(operator);
+    let cap = scenario.take_from_sender<OperatorCap>();
     let mut round = scenario.take_shared<Round>();
+    let house = scenario.take_shared<House>();
     let random = scenario.take_shared<Random>();
     let clock = scenario.take_shared<Clock>();
-    round.draw_seed(&random, &clock, scenario.ctx());
+    verification::take_round(&cap, &mut round, &house, coin::mint_for_testing<SUI>(bond, scenario.ctx()), &random, &clock, scenario.ctx());
     ts::return_shared(clock);
     ts::return_shared(random);
+    ts::return_shared(house);
+    ts::return_shared(round);
+    scenario.return_to_sender(cap);
+}
+
+/// `caller` sends the refund of a taken round whose submit deadline passed (anyone may).
+public fun refund(scenario: &mut Scenario, caller: address) {
+    scenario.next_tx(caller);
+    let mut round = scenario.take_shared<Round>();
+    let clock = scenario.take_shared<Clock>();
+    verification::refund_unsubmitted(&mut round, &clock, scenario.ctx());
+    ts::return_shared(clock);
+    ts::return_shared(round);
+}
+
+/// `caller` reclaims the bet of a round no operator took (anyone may; the bet goes to the player).
+public fun reclaim(scenario: &mut Scenario, caller: address) {
+    scenario.next_tx(caller);
+    let mut round = scenario.take_shared<Round>();
+    let clock = scenario.take_shared<Clock>();
+    round.reclaim_untaken(&clock, scenario.ctx());
+    ts::return_shared(clock);
     ts::return_shared(round);
 }
 

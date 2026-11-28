@@ -25,6 +25,8 @@ const VERIFIER_STAKE: u64 = 1_000;
 const VOTE_WINDOW_MS: u64 = 120_000;
 const BALLS: u64 = 4;
 const NONE: u16 = 0xFFFF;
+/// `round::INITIAL_SUBMIT_WINDOW_MS`.
+const SUBMIT_WINDOW_MS: u64 = 120_000;
 
 // Status value from docs/SPEC.md §7.
 const FINALIZED: u8 = 4;
@@ -70,7 +72,7 @@ fun setup(): Scenario {
     ts::return_shared(house);
 
     test_helpers::create_round(&mut scenario, PLAYER, BET);
-    test_helpers::draw_seed(&mut scenario, PLAYER);
+    test_helpers::take_round(&mut scenario, OPERATOR, OPERATOR_BOND);
     scenario
 }
 
@@ -85,12 +87,12 @@ fun submit(scenario: &mut Scenario, outcomes: vector<u16>) {
     let round = scenario.take_shared<Round>();
     let hash = hash_for(&round, &outcomes);
     ts::return_shared(round);
-    submit_raw(scenario, outcomes, hash, OPERATOR_BOND);
+    submit_raw(scenario, OPERATOR, outcomes, hash);
 }
 
-/// OPERATOR submits exactly what is given.
-fun submit_raw(scenario: &mut Scenario, outcomes: vector<u16>, hash: vector<u8>, bond: u64) {
-    scenario.next_tx(OPERATOR);
+/// `operator` submits exactly what is given (the bond was locked when the round was taken).
+fun submit_raw(scenario: &mut Scenario, operator: address, outcomes: vector<u16>, hash: vector<u8>) {
+    scenario.next_tx(operator);
     let cap = scenario.take_from_sender<OperatorCap>();
     let mut round = scenario.take_shared<Round>();
     let house = scenario.take_shared<House>();
@@ -101,7 +103,6 @@ fun submit_raw(scenario: &mut Scenario, outcomes: vector<u16>, hash: vector<u8>,
         &house,
         outcomes,
         hash,
-        coin::mint_for_testing(bond, scenario.ctx()),
         &clock,
         scenario.ctx(),
     );
@@ -327,7 +328,7 @@ fun submit_with_wrong_hash_aborts() {
     let round = scenario.take_shared<Round>();
     let other_hash = hash_for(&round, &forged_outcomes());
     ts::return_shared(round);
-    submit_raw(&mut scenario, honest_outcomes(), other_hash, OPERATOR_BOND);
+    submit_raw(&mut scenario, OPERATOR, honest_outcomes(), other_hash);
     scenario.end();
 }
 
@@ -346,13 +347,26 @@ fun submit_with_unknown_pocket_aborts() {
 }
 
 #[test, expected_failure(abort_code = verification::EWrongBond)]
-fun submit_with_wrong_bond_aborts() {
+fun take_with_wrong_bond_aborts() {
     let mut scenario = setup();
-    scenario.next_tx(OPERATOR);
+    test_helpers::create_round(&mut scenario, PLAYER, BET);
+    test_helpers::take_round(&mut scenario, OPERATOR, OPERATOR_BOND - 1);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = verification::EWrongOperator)]
+fun only_the_operator_that_took_the_round_may_submit() {
+    let mut scenario = setup();
+    let other: address = @0x0F2;
+    scenario.next_tx(admin());
+    let cap = scenario.take_from_sender<AdminCap>();
+    verification::issue_operator_cap(&cap, other, scenario.ctx());
+    scenario.return_to_sender(cap);
+    scenario.next_tx(other);
     let round = scenario.take_shared<Round>();
     let hash = hash_for(&round, &honest_outcomes());
     ts::return_shared(round);
-    submit_raw(&mut scenario, honest_outcomes(), hash, OPERATOR_BOND - 1);
+    submit_raw(&mut scenario, other, honest_outcomes(), hash);
     scenario.end();
 }
 
@@ -362,7 +376,7 @@ fun submit_with_wrong_bond_aborts() {
 fun submit_before_seed_aborts() {
     let mut scenario = setup();
     test_helpers::create_round(&mut scenario, PLAYER, BET); // newest round has no seed yet
-    submit_raw(&mut scenario, honest_outcomes(), vector[], OPERATOR_BOND);
+    submit_raw(&mut scenario, OPERATOR, honest_outcomes(), vector[]);
     scenario.end();
 }
 
@@ -377,13 +391,8 @@ fun submitting_twice_aborts() {
 #[test, expected_failure(abort_code = round::ENotSeeded)]
 fun submit_after_refund_aborts() {
     let mut scenario = setup();
-    test_helpers::advance_clock(&mut scenario, 120_000); // round::INITIAL_SUBMIT_WINDOW_MS
-    scenario.next_tx(PLAYER);
-    let mut round = scenario.take_shared<Round>();
-    let clock = scenario.take_shared<Clock>();
-    round.refund_unsubmitted(&clock, scenario.ctx());
-    ts::return_shared(clock);
-    ts::return_shared(round);
+    test_helpers::advance_clock(&mut scenario, SUBMIT_WINDOW_MS);
+    test_helpers::refund(&mut scenario, PLAYER);
     submit(&mut scenario, honest_outcomes());
     scenario.end();
 }
@@ -440,6 +449,20 @@ fun resolve_without_challenge_aborts() {
     let mut scenario = setup();
     submit(&mut scenario, honest_outcomes());
     resolve(&mut scenario, honest_outcomes());
+    scenario.end();
+}
+
+// === H1: an operator that withholds a result loses its bond ===
+
+#[test]
+fun withholding_a_result_costs_the_operator_its_bond() {
+    let mut scenario = setup();
+    // The operator saw the seed (a losing round for the house) and never submits.
+    test_helpers::advance_clock(&mut scenario, SUBMIT_WINDOW_MS);
+    test_helpers::refund(&mut scenario, CHALLENGER);
+    // The player gets the bet back and 90 % of the operator bond; the sender of the refund, 10 %.
+    assert_received(&mut scenario, PLAYER, BET + OPERATOR_BOND - OPERATOR_BOND / 10);
+    assert_received(&mut scenario, CHALLENGER, OPERATOR_BOND / 10);
     scenario.end();
 }
 

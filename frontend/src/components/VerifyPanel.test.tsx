@@ -33,6 +33,7 @@ function mockSettledRound() {
     betMist: 0n,
     status: RoundStatus.Finalized,
     submitDeadlineMs: 0,
+    takeDeadlineMs: 0,
   })
   vi.mocked(chain.fetchRoundHistory).mockResolvedValue({
     submitted: null,

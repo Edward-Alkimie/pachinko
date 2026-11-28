@@ -2,7 +2,8 @@
  * What the operator (and the arbiter) should do next for a round, decided from on-chain state only. Because the
  * decision reads the chain each time, the operator can restart at any point and pick up where it was.
  *
- *   BET_LOCKED → draw the seed · SEEDED → run physics and submit · SUBMITTED → finalize once the
+ *   BET_LOCKED → take the round (locks the operator bond, draws the seed) · SEEDED → run physics and
+ *   submit before the submit deadline (or the bond is forfeited) · SUBMITTED → finalize once the
  *   window has closed · CHALLENGED → leave it to the committee / arbiter · FINALIZED, REFUNDED → nothing left
  */
 import { RoundStatus, type RoundView } from '@pachinko/chain'
@@ -11,7 +12,7 @@ import { RoundStatus, type RoundView } from '@pachinko/chain'
 export const CLOCK_MARGIN_MS = 3_000
 
 export type OperatorAction =
-  | { readonly kind: 'drawSeed' }
+  | { readonly kind: 'take' }
   | { readonly kind: 'submit' }
   | { readonly kind: 'wait'; readonly untilMs: number }
   | { readonly kind: 'finalize' }
@@ -30,7 +31,10 @@ export function nextAction(
 ): OperatorAction {
   switch (round.status) {
     case RoundStatus.BetLocked:
-      return { kind: 'drawSeed' }
+      // Taking locks the bond: only take rounds this operator can simulate, or it would forfeit it.
+      return round.configVersion === configVersion
+        ? { kind: 'take' }
+        : { kind: 'drop', reason: `needs physics ${round.configVersion}, this operator runs ${configVersion}` }
     case RoundStatus.Seeded:
       return round.configVersion === configVersion
         ? { kind: 'submit' }
@@ -45,7 +49,7 @@ export function nextAction(
     case RoundStatus.Finalized:
       return { kind: 'drop', reason: 'finalized' }
     case RoundStatus.Refunded:
-      return { kind: 'drop', reason: 'refunded: no result before the submit deadline' }
+      return { kind: 'drop', reason: 'refunded: not taken in time, or no result before the submit deadline' }
   }
 }
 

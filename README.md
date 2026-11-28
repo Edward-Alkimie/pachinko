@@ -6,6 +6,7 @@ Physics-decided, replay-verifiable pachinko on Sui. See `docs/` for the spec and
 ## How it works
 
 - **Sui draws the seed** for each round with on-chain randomness, so neither the player nor the operator picks it.
+  The operator must first *take* the round with a bond, so it can't see a seed and then skip the rounds it would lose.
 - **The board is the truth.** Your browser simulates the round from the seed with the shared physics. Any
   seed always gives the same 100 pockets, for everyone.
 - **The operator reports the result** on-chain (outcomes + hash, with a bond). The contract can't run physics
@@ -115,15 +116,16 @@ Then play a round: see [Run → Play a round on testnet](#play-a-round-on-testne
 
 ### Play a round on testnet
 
-1. Terminal 1: `npm run operator` (keep it running; it draws seeds, runs physics, submits, finalizes).
+1. Terminal 1: `npm run operator` (keep it running; it takes rounds (locking its bond, which draws the seed), runs physics, submits, finalizes).
 2. Terminal 2 (if you set up the committee): `npm run verifier` (draws the committee and votes on challenges).
    Without it, challenges are settled by the admin fallback after the vote window.
 3. Terminal 3: `npm run dev` → open `http://<host>/absproxy/5180/`.
 4. Under **On-chain play**, connect a wallet (e.g. Slush, on testnet, with some test SUI) → **Play on-chain**.
 5. Once the balls land, the page checks the operator's result against the board (hashes in the panel, pocket
    counts in **Board result**). While the challenge window is open you can **Challenge** (try it with
-   `OPERATOR_CHEAT=shortchange` in `.env`); the panel then shows the committee's votes. It ends with your net. If the operator sends no result within 2 minutes of the seed, the
-   panel offers **refund my bet**.
+   `OPERATOR_CHEAT=shortchange` in `.env`); the panel then shows the committee's votes. It ends with your net. If no operator takes the round within 2 minutes, the panel offers
+   to take your bet back; if the operator takes it but sends no result within 2 minutes of the seed, you get the
+   bet back plus 90 % of the operator's bond.
 6. **Verify** (top of the page): enter any round number to see what the chain records for it (seed, submitted
    and paid result, challenge, committee votes, payout) and watch it replay on the board. When the balls land, the
    page marks each hash ✓/✗ against that replay. If the board is busy with an on-chain round, click
@@ -175,7 +177,7 @@ Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** 
 | `npm run dev:physics-service` | Physics service on :8100 (`POST /verify`) |
 | `npm run replay -- <seed> [roundId]` | Re-run one round, print outcomes + hash |
 | `npm run deploy:testnet` | Publish your contracts + House → `chain/src/deployments/<PACHINKO_DEPLOYMENT>.json` |
-| `npm run operator` | Operator: draws seeds, runs physics, submits, finalizes. Also the fallback arbiter for challenges the committee leaves undecided |
+| `npm run operator` | Operator: takes rounds (bond → seed), runs physics, submits, finalizes. Also the fallback arbiter for challenges the committee leaves undecided |
 | `npm run operator` with `OPERATOR_CHEAT=shortchange` in `.env` | Demo: the operator forges every result (player paid nothing), so a challenge can catch it |
 | `npm run bet:testnet` | Player side only: bet, follow the round, replay it and challenge on a mismatch (needs the operator) |
 | `npm run verifiers:setup` | Fund and register the `VERIFIER_PRIVATE_KEYS` in your House's verifier pool (safe to re-run) |

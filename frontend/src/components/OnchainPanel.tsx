@@ -44,7 +44,7 @@ interface Props {
 const STAGE_TEXT: Record<OnchainStage, string> = {
   idle: 'Bet, and the round plays on the board. The operator then reports the result, and you check it against the board.',
   signing: 'Confirm the bet in your wallet…',
-  waitingSeed: 'Bet locked. Waiting for Sui to draw the random seed…',
+  waitingSeed: 'Bet locked. Waiting for the operator to take the round (it locks a bond, then Sui draws the seed)…',
   playing: 'Seed drawn on-chain. Your round is playing on the board…',
   waitingResult: 'Waiting for the operator to report the result…',
   verifying: 'The operator reported its result. Anyone may challenge it until the window closes.',
@@ -126,9 +126,10 @@ function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: s
   const secondsLeft = state.deadlineMs === null ? 0 : Math.max(0, Math.ceil((state.deadlineMs - now) / 1_000))
   // Anyone may challenge while the window is open; the check only tells the player how risky it is.
   const showChallenge = stage === 'verifying' && !state.challengeDigest
-  const refundable = stage === 'waitingResult' && canRefund(state, Date.now())
+  const refundable = (stage === 'waitingResult' || stage === 'waitingSeed') && canRefund(state, Date.now())
+  const operatorBondMist = BigInt(deployment.house.operatorBondMist)
   const finished = stage === 'final' || stage === 'refunded'
-  const result = finished ? settlement(state, account?.address ?? null, BET_MIST, bondMist) : null
+  const result = finished ? settlement(state, account?.address ?? null, BET_MIST, bondMist, operatorBondMist) : null
 
   return (
     <section className="onchain-panel" aria-label="On-chain play">
@@ -180,14 +181,21 @@ function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: s
       {showChallenge && check === 'match' && windowOpen && (
         <p className="hint">Anyone can challenge, but the operator's result matches the board: a challenge would lose the bond.</p>
       )}
+      {stage === 'waitingSeed' && state.takeDeadlineMs > 0 && !refundable && (
+        <p className="hint">If no operator takes the round by {clockTime(state.takeDeadlineMs)}, you can take your bet back.</p>
+      )}
       {stage === 'waitingResult' && state.submitDeadlineMs > 0 && !refundable && (
-        <p className="hint">If no result arrives by {clockTime(state.submitDeadlineMs)}, you can take your bet back.</p>
+        <p className="hint">
+          If no result arrives by {clockTime(state.submitDeadlineMs)}, you get your bet back plus most of the operator's bond.
+        </p>
       )}
       {refundable && (
         <button className="challenge" onClick={() => void refund()} disabled={!account || state.walletAction !== null}>
           {state.walletAction === 'refund'
             ? 'Confirm the refund in your wallet…'
-            : `The operator missed its deadline: refund my bet (${sui(BET_MIST)})`}
+            : stage === 'waitingSeed'
+              ? `No operator took the round: take my bet back (${sui(BET_MIST)})`
+              : `The operator missed its deadline: refund my bet + its bond (${sui(BET_MIST + operatorBondMist)})`}
         </button>
       )}
       {(stage === 'challenged' || stage === 'final') && state.dispute && (

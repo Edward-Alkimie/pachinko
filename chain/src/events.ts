@@ -27,6 +27,24 @@ export const Refunded = bcs.struct('Refunded', {
   amount: bcs.u64(),
 })
 
+export const RoundTaken = bcs.struct('RoundTaken', {
+  round: bcs.Address,
+  round_id: bcs.u64(),
+  house: bcs.Address,
+  operator: bcs.Address,
+  bond: bcs.u64(),
+})
+
+/** The operator missed the submit deadline: its bond went to the player and the refund's sender. */
+export const BondForfeited = bcs.struct('BondForfeited', {
+  round: bcs.Address,
+  round_id: bcs.u64(),
+  operator: bcs.Address,
+  to_player: bcs.u64(),
+  tip: bcs.u64(),
+  caller: bcs.Address,
+})
+
 export const ResultSubmitted = bcs.struct('ResultSubmitted', {
   round: bcs.Address,
   round_id: bcs.u64(),
@@ -84,6 +102,8 @@ const MODULE_OF = {
   RoundCreated: 'round',
   SeedDrawn: 'round',
   Refunded: 'round',
+  RoundTaken: 'verification',
+  BondForfeited: 'verification',
   ResultSubmitted: 'verification',
   Challenged: 'verification',
   CommitteeSelected: 'verification',

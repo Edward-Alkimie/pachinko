@@ -27,7 +27,7 @@ src/app.ts (routing) · verify.ts (pure check) · parse.ts (seed/roundId parsers
 ```
 operator/main.ts  ─ checks OperatorCap owner, starts Operator (+ Arbiter if same key owns AdminCap)
 operator/operator.ts  RoundCreated feed → nextAction(round) →
-     BET_LOCKED: drawSeedTx · SEEDED: runRound → submitResultTx · SUBMITTED: wait → finalizeTx
+     BET_LOCKED: takeRoundTx (bond) · SEEDED: runRound → submitResultTx · SUBMITTED: wait → finalizeTx
 operator/arbiter.ts   Challenged feed → arbiterAction → after vote deadline: runRound → resolveByAdminTx
 operator/cheat.ts     OPERATOR_CHEAT=shortchange → all outcomes -1 (demo forgery)
 operator/roundFeed.ts listEvents cursor → round object ids
@@ -40,8 +40,9 @@ State is re-read from chain every tick; a failed step is retried after 30 s.
 | Module | Function | Caller |
 |---|---|---|
 | round | `create_round(game, bet)` | player |
-| round | `draw_seed(round, random, clock)` (entry) | anyone |
-| round | `refund_unsubmitted(round, clock)` | anyone |
+| verification | `take_round(cap, round, house, bond, random, clock)` (entry) | operator |
+| verification | `refund_unsubmitted(round, clock)` (bet + 90 % bond to player) | anyone |
+| round | `reclaim_untaken(round, clock)` | anyone |
 | round | `set_config_version`, `set_submit_window` | AdminCap |
 | verification | `issue_operator_cap`, `create_house`, `withdraw_house` | AdminCap |
 | verification | `fund_house`, `join_pool`, `leave_pool` | anyone / verifier |

@@ -68,6 +68,7 @@ function view(status: RoundStatus, submitDeadlineMs = 0): RoundView {
     betMist: BET_MIST,
     status,
     submitDeadlineMs,
+    takeDeadlineMs: 0,
   }
 }
 
@@ -354,13 +355,20 @@ describe('replayCheck', () => {
 })
 
 describe('canRefund', () => {
-  const seeded = { phase: 'waitingResult' as const, submitDeadlineMs: 1_000, refundDigest: null }
+  const seeded = { phase: 'waitingResult' as const, submitDeadlineMs: 1_000, takeDeadlineMs: 0, refundDigest: null }
   it('only once seeded, past the submit deadline, and not refunded yet', () => {
     expect(canRefund(seeded, 999)).toBe(false)
     expect(canRefund(seeded, 1_000)).toBe(true)
     expect(canRefund({ ...seeded, refundDigest: 'TX' }, 1_000)).toBe(false)
     expect(canRefund({ ...seeded, phase: 'verifying' }, 1_000)).toBe(false)
     expect(canRefund({ ...seeded, submitDeadlineMs: 0 }, 1_000)).toBe(false)
+  })
+
+  it('lets the player reclaim a round no operator took, once its take deadline passed', () => {
+    const untaken = { phase: 'waitingSeed' as const, submitDeadlineMs: 0, takeDeadlineMs: 2_000, refundDigest: null }
+    expect(canRefund(untaken, 1_999)).toBe(false)
+    expect(canRefund(untaken, 2_000)).toBe(true)
+    expect(canRefund({ ...untaken, takeDeadlineMs: 0 }, 5_000)).toBe(false) // not read yet
   })
 })
 

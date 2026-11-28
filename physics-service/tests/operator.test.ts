@@ -14,12 +14,17 @@ function round(status: RoundStatus, configVersion = VERSION): RoundView {
     betMist: 10n,
     status,
     submitDeadlineMs: 0,
+    takeDeadlineMs: 0,
   }
 }
 
 describe('operator nextAction', () => {
-  it('draws the seed of a new round', () => {
-    expect(nextAction(round(RoundStatus.BetLocked), null, 0, VERSION)).toEqual({ kind: 'drawSeed' })
+  it('takes a new round (locking its bond, which draws the seed)', () => {
+    expect(nextAction(round(RoundStatus.BetLocked), null, 0, VERSION)).toEqual({ kind: 'take' })
+  })
+
+  it('never takes a round of another physics version (it could not submit, and would forfeit the bond)', () => {
+    expect(nextAction(round(RoundStatus.BetLocked, 'pachinko-v9'), null, 0, VERSION).kind).toBe('drop')
   })
 
   it('submits a seeded round that uses its physics version', () => {

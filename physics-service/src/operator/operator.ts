@@ -3,7 +3,8 @@
  * `nextAction` (one transaction per round per tick). Rounds are handled one at a time, so the
  * operator's transactions never compete for its gas coin. A failed step is retried later.
  *
- * Flow per round: draw seed → runRound(seed, round_id) → submit result → finalize after the window.
+ * Flow per round: take (bond locked, seed drawn) → runRound(seed, round_id) → submit result → finalize
+ * after the window.
  * Contract: docs/SPEC.md §7. Plan: docs/CONTRACTS.md §10.
  */
 import type { ClientWithCoreApi } from '@mysten/sui/client'
@@ -13,12 +14,12 @@ import {
   RoundCreated,
   RoundStatus,
   TESTNET_EXPLORER_TX,
-  drawSeedTx,
   fetchRound,
   fetchSubmission,
   finalizeTx,
   signAndExecute,
   submitResultTx,
+  takeRoundTx,
   type Deployment,
   type RoundView,
 } from '@pachinko/chain'
@@ -72,8 +73,8 @@ export function createOperator({ client, signer, deployment, config, cheat, log 
     const action = nextAction(round, deadlineMs, Date.now(), config.version)
 
     switch (action.kind) {
-      case 'drawSeed':
-        return run(round, 'seed', drawSeedTx(deployment, objectId))
+      case 'take':
+        return run(round, 'take', takeRoundTx(deployment, objectId))
       case 'submit': {
         if (!round.seed) throw new Error(`round ${round.roundId} is SEEDED but has no seed`)
         const { outcomes, resultHash } = cheat
