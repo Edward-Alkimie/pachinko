@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { LANTERN_FALLS } from '@pachinko/physics'
 import { extractLayout, readProject, sliceShape, surfaceFor, type GodotFiles } from './extractLayout'
 import { sourceHash, toSource } from './exportLayout'
+import { extractScene, geometryOf, materialOf, parseColor } from './extractScene'
+import { LANTERN_SCENE } from '../../../frontend/src/lantern/scene.generated'
 import { parseConsts, parseExports, stripComment } from './gdscript'
 import { IDENTITY, compose, globalTransforms, parseHeader, parseLiteral, parseScene, type Resource, type Transform } from './tscn'
 
@@ -138,6 +140,58 @@ describe('surfaces and project settings', () => {
   })
 })
 
+describe('scene reader', () => {
+  it('reads colours, meshes and materials with Godot defaults', () => {
+    expect(parseColor('Color(1, 0.5, 0.25, 1)')).toEqual([1, 0.5, 0.25, 1])
+    expect(parseColor(undefined)).toEqual([1, 1, 1, 1])
+    expect(geometryOf({ type: 'CylinderMesh', props: { height: '0.98' } }, 'pin')).toEqual({
+      kind: 'cylinder',
+      top: 0.5,
+      bottom: 0.5,
+      height: 0.98,
+    })
+    expect(() => geometryOf({ type: 'CapsuleMesh', props: {} }, 'x')).toThrow(/unsupported/)
+    expect(
+      materialOf({
+        type: 'StandardMaterial3D',
+        props: { albedo_color: 'Color(1, 0, 0, 0.5)', emission_enabled: 'true', emission: 'Color(1, 1, 0, 1)', transparency: '1' },
+      }),
+    ).toEqual({
+      color: [1, 0, 0, 0.5],
+      metalness: 0,
+      roughness: 1,
+      emissive: { color: [1, 1, 0, 1], energy: 1 },
+      transparent: true,
+      unshaded: false,
+    })
+  })
+
+  it('keeps visual nodes and their parents, drops collision shapes', () => {
+    const scene = extractScene(
+      [
+        '[sub_resource type="BoxMesh" id="m"]',
+        '[sub_resource type="StandardMaterial3D" id="mat"]',
+        '[sub_resource type="BoxShape3D" id="s"]',
+        '[node name="Main" type="Node3D"]',
+        '[node name="Machine" type="Node3D" parent="."]',
+        '[node name="Part" type="StaticBody3D" parent="Machine"]',
+        '[node name="Shape" type="CollisionShape3D" parent="Machine/Part"]',
+        'shape = SubResource("s")',
+        '[node name="Look" type="MeshInstance3D" parent="Machine/Part"]',
+        'mesh = SubResource("m")',
+        'material_override = SubResource("mat")',
+        '[node name="Empty" type="Node3D" parent="Machine"]',
+      ].join('\n'),
+      { scene: 'x', sha256: 'y' },
+    )
+    expect(scene.nodes.map((n) => [n.path, n.kind, n.parent])).toEqual([
+      ['Machine/Part', 'group', null],
+      ['Machine/Part/Look', 'mesh', 'Machine/Part'],
+    ])
+    expect(scene.materials).toHaveLength(1)
+  })
+})
+
 describe('toSource', () => {
   it('keeps short values on one line', () => {
     expect(toSource({ a: [1, 2], b: 'x' })).toBe('{ a: [1, 2], b: "x" }')
@@ -162,6 +216,23 @@ describe.runIf(hasProject)('Lantern Falls export', () => {
     const { settings } = extractLayout(files, LANTERN_FALLS.source).layout
     expect(settings.gear_speed).toBe(1.4) // main.gd says 1.7, main.tscn saved 1.4
     expect(settings.magnet_range).toBe(1.3) // not saved: main.gd default
+  })
+
+  it('frontend/src/lantern/scene.generated.ts is up to date (run `npm run export:layout` if not)', () => {
+    expect(extractScene(files.scene, LANTERN_SCENE.source)).toEqual(LANTERN_SCENE)
+    expect(LANTERN_SCENE.source.sha256).toBe(LANTERN_FALLS.source.sha256)
+  })
+
+  it('exports every mesh, light, label and particle system of the machine', () => {
+    const count = (kind: string) => LANTERN_SCENE.nodes.filter((n) => n.kind === kind).length
+    expect([count('mesh'), count('omni'), count('directional'), count('label'), count('particles')]).toEqual([505, 11, 1, 9, 4])
+  })
+
+  it('has a scene group for every moving physics part, so the view can turn it', () => {
+    const paths = new Set(LANTERN_SCENE.nodes.map((n) => n.path))
+    const parts = [...LANTERN_FALLS.gears, ...LANTERN_FALLS.windmills, ...LANTERN_FALLS.arms]
+    for (const p of parts) expect(paths.has(`Machine/${p.piece}/${p.name}`), `${p.piece}/${p.name}`).toBe(true)
+    expect(paths.has('Machine/Dragon/Head/Jaw')).toBe(true)
   })
 
   it('skips only the back board and the glass', () => {
