@@ -51,6 +51,11 @@ export function initPhysics(): Promise<void> {
   return initialised
 }
 
+/** True once `initPhysics()` has been called (v2 checks this too). */
+export function physicsReady(): boolean {
+  return initialised !== null
+}
+
 type World = InstanceType<typeof RAPIER.World>
 type Body = ReturnType<World['createRigidBody']>
 

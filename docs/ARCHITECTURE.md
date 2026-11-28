@@ -238,7 +238,17 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
    fixed parts · gear · windmills · golem arms · sensors · pockets · launch point · settings
         │  validateLayout → []        godot.test.ts: export is current (source sha256)
         ▼
- ⏳ physics v2 runRound  ·  ⏳ three.js scene  ·  ⏳ scoring (calm / storm / patterns)
+ LANTERN_FALLS_CONFIG (v2/configV2.ts: timing, main.gd rule constants, tick schedules)
+        │
+        ▼  runRoundV2(seed, roundId, config)                                  ✅ step 1
+   per tick: launch (≤ 12 in play) → gear / windmills / golem arms → breath, updraft, unstick
+             → world.step() → rune, sky jump, portal, pocket → afterLanding (storm)
+   randomness: ballStream (one HMAC stream per ball)
+        ▼
+ RoundResultV2 { balls: BallRecord[], landingOrder, resultHash (RESULT-V2), frames, losses }
+        │                                   npm run stats:v2 -w scripts → pocket shares, losses, round length
+        ▼
+ ⏳ scoring (step 2)  ·  ⏳ three.js scene (step 3)  ·  ⏳ contract + service (step 4)
 ```
 
 ---
@@ -272,6 +282,13 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 | `hashRoundResult` | hash.ts | same → SHA-256 hex | runRound, backend, verifier | ✅ |
 | `LANTERN_FALLS` | layouts/lanternFalls.ts | — → `MachineLayout` (generated from Godot by `npm run export:layout`) | (next) physics v2, three.js view | ✅ |
 | `validateLayout` | layout.ts | layout → `string[]` problems | exporter, tests | ✅ |
+| `physicsReady` | runRound.ts | — → `initPhysics()` was called | runRoundV2 | ✅ |
+| `runRoundV2` | v2/runRoundV2.ts | (seed, roundId, `MachineConfigV2`, {recordEvery}) → `RoundResultV2` (per-ball `BallRecord`s, landing order, hash, `FrameV2`s with gear / windmill / arm angles + storm, `losses` diagnostics) | (next) frontend 3D view, service, stats:v2 | ✅ |
+| `circleOverlaps` | v2/runRoundV2.ts | (x, y, r, shape) → overlap (circle or axis-aligned box) | runRoundV2 sensors | ✅ |
+| `LANTERN_FALLS_CONFIG` / `validateConfigV2` / `scheduleOn` | v2/configV2.ts | layout + timing + main.gd rule constants (`pachinko-v0.2.0`); checks; tick schedule on/off | runRoundV2, stats:v2 | ✅ |
+| `ballStream` / `encodeStreamMessage` / `EVENT_BALL_STREAM` / `UNITS_PER_BLOCK` | v2/stream.ts | (seed, round, ball) → per-ball unit stream (HMAC blocks of 8 units) | runRoundV2 | ✅ |
+| `encodeRoundResultV2` / `hashRoundResultV2` / `FLAG_BLESSED` / `FLAG_JUMPED` / `NEVER_LANDED` | v2/hashV2.ts | {version, seed, roundId, balls} → bytes / SHA-256 hex | runRoundV2, (later) contract v2 | ✅ |
+| `afterLanding` / `CALM` | v2/storm.ts | (storm state, pocket, rules) → next state (lanterns, storm, landings left) | runRoundV2, (next) scoreRound | ✅ |
 
 ### `frontend/`
 
@@ -400,6 +417,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `extractLayout` / `sliceShape` / `surfaceFor` / `readSettings` / `readProject` | src/godot/extractLayout.ts | scene + script + project text → `MachineLayout`: shapes cut through z = 0, surfaces per piece (main.gd `bounce_for`), settings (main.tscn overrides main.gd), Godot defaults | ✅ |
 | `parseScene` / `globalTransforms` / `compose` / `parseLiteral` | src/godot/tscn.ts | `.tscn` text → resources + node tree; world transforms | ✅ |
 | `parseExports` / `parseConsts` | src/godot/gdscript.ts | GDScript → `@export` defaults / literal constants | ✅ |
+| `main` / `runStats` / `summarise` / `statsSeed` | src/statsV2.ts | `npm run stats:v2 -- [--seeds N] [--balls N] [--max-ticks N] [--restitution …] [--friction …]`: runs v2 rounds on fixed seeds → pocket shares, losses by reason, round length, bonuses (tuning against the Godot target) | ✅ |
 
 ---
 

@@ -45,5 +45,21 @@ export type {
   Shape2D,
   Surface,
 } from './layout'
-export { OUTCOME_NONE, initPhysics, runRound } from './runRound'
+export { OUTCOME_NONE, initPhysics, physicsReady, runRound } from './runRound'
+export { LANTERN_FALLS_CONFIG, scheduleOn, validateConfigV2 } from './v2/configV2'
+export type { CombineRule, MachineConfigV2, RulesV2, Schedule, TimingV2 } from './v2/configV2'
+export {
+  FLAG_BLESSED,
+  FLAG_JUMPED,
+  NEVER_LANDED,
+  encodeRoundResultV2,
+  hashRoundResultV2,
+} from './v2/hashV2'
+export type { BallRecord, RoundResultV2Input } from './v2/hashV2'
+export { CALM, afterLanding } from './v2/storm'
+export type { StormRules, StormState } from './v2/storm'
+export { EVENT_BALL_STREAM, UNITS_PER_BLOCK, ballStream, encodeStreamMessage } from './v2/stream'
+export type { BallStream } from './v2/stream'
+export { circleOverlaps, runRoundV2 } from './v2/runRoundV2'
+export type { FrameV2, Loss, RoundOptionsV2, RoundResultV2 } from './v2/runRoundV2'
 export type { BallPosition, Frame, RoundOptions, RoundResult } from './runRound'

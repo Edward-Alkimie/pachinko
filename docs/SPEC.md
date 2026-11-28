@@ -241,9 +241,18 @@ Where its README and its code disagree, the code wins.
   (0.1) to every body: marbles 0.1 linear / 0.1 angular, windmill rotors 0.8 + 0.1.
 
 ### 8.2 Simulation rules (target for phase 1)
+Built: `runRoundV2(seed, roundId, LANTERN_FALLS_CONFIG)` (`physics/src/v2/`), config version `pachinko-v0.2.0`.
 Engine stays `@dimforge/rapier2d-deterministic-compat` 0.21.0 (the machine is 2D; three.js only draws
-it in 3D). Time is the integer `tick`. Every schedule below is written in ticks (120 per second), so
-no float `mod` is needed.
+it in 3D). Time is the integer `tick` being simulated, counted from 1. Every schedule below is written
+in ticks (120 per second), so no float `mod` is needed.
+
+Tick order: (1) launch; (2) gear angle, windmill and arm torques, then per marble in ball-id order:
+breath / updraft push, unstick, lost check; (3) `world.step()`; (4) per marble in ball-id order: rune,
+sky jump, portal, pocket. Pushes and torques are impulses (force · dt). Sensors are overlap tests of the
+marble's circle against the sensor shape (axis-aligned boxes only), not Rapier events; "entry" means
+overlapping now and not on the previous tick. Moving parts: the gear is kinematic; windmills and arms
+are dynamic, translation-locked, gravity 0, never sleep, with Godot's mass and inertia about the pin
+(collider density 0).
 
 | Part | Rule |
 |---|---|
@@ -260,11 +269,21 @@ no float `mod` is needed.
 | Launch | at `launchPoint`, velocity (s, 0), s ∈ [`launch_speed_min`, `launch_speed_max`] [1443] |
 
 - On-chain rounds launch ball i at the first tick ≥ i·66 (`autofire_delay` 0.55 s) at which fewer than
-  `max_marbles_in_play` (12) marbles are in play.
+  `max_marbles_in_play` (12) marbles are in play. A marble spends ≈ 20 s on the board (≈ 14 s of it on the
+  sky bridge), so with 12 in play a 100-ball round takes ≈ 200–220 s. `maxTicks` = 36 000 (300 s) is only a
+  safety stop; marbles still in play then, or never launched, are lost.
+- `RoundResultV2.losses` says why and where each lost marble was lost (`timeout`, `fell`, `roundEnd`,
+  `unlaunched`). Diagnostics only, not hashed. Most timeouts are marbles looping through the portal.
 - Storm state changes the physics (gear speed, breath timing), so scoring (§8.4) runs **inside** the
   tick loop. A landing at tick t takes effect from tick t + 1.
-- Open for phase 1: how restitution and friction of two bodies combine (Godot and Rapier differ). It gets
-  tuned to the Godot target, not copied: the HOARD should catch about 5–8 % of marbles and the other pockets about evenly.
+- Combining two colliders' coefficients: restitution `max`, friction `min` (Rapier rules; `sum` =
+  Godot Physics' clamp(a + b) is available by baking it into each solid). **Not calibrated yet.**
+  Measured with `npm run stats:v2` (20 rounds): pockets `1 3 5 HOARD 5 3 1` = 0.5 · 8.2 · 4.4 · 13.6 ·
+  16.2 · 43.1 · 13.9 %, 7 % lost (timeouts). The right-hand skew comes from the layout (the landing deck
+  as saved in main.tscn: at (1.86, 8.49), tilted 33°), not from the combine rule: every rule tried gives it.
+  Next: compare against the Godot game's own landing stats (T test mode) before tuning anything.
+- Golden fixture (provisional, changes with calibration): seed `000102…1e1f`, round 1 → `endTick 24109`,
+  hash `26585731fdf7e945958d410c05e4b5e189bb4426ae1912703c67dd1fc640df9c`.
 
 ### 8.3 Randomness v2: one stream per ball
 - `block(k) = HMAC-SHA256(key = seed, msg = round_id u64 BE ‖ ball_id u32 BE ‖ 0x02 ‖ k u32 BE)` (17 bytes).

@@ -8,6 +8,7 @@
     "bet:testnet": "tsx src/bet.ts",
     "verifiers:setup": "tsx src/verifiersSetup.ts",
     "export:layout": "tsx src/godot/exportLayout.ts",
+    "stats:v2": "tsx src/statsV2.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
