@@ -22,7 +22,13 @@
   justify-content: center;
   align-items: flex-start;
   width: 100%;
-  max-width: 980px;
+  max-width: 1760px;
+}
+/* The machine (and the v1 board) on the left, the panels on the right; stacked when narrow. */
+.main-col { display: grid; gap: 16px; justify-items: center; width: 100%; min-width: 0; }
+@media (min-width: 1100px) {
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  .side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
 }
 .side { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 380px; }
 

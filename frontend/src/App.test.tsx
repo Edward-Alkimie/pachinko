@@ -59,6 +59,9 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByTestId('lantern-falls').textContent).toBe('active')
     expect(calls.arc).toBe(0) // no v1 board on the Play tab
+    // Beside the machine: sign-in, on-chain play, the board result and "replay any seed".
+    expect(screen.getByLabelText('On-chain play')).toBeTruthy()
+    expect(screen.getByText('Advanced: replay any seed')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
     expect(screen.getByTestId('lantern-falls').textContent).toBe('paused') // kept, but paused
     expect(screen.getByText('Play on-chain, or verify a round, to see it on the board.')).toBeTruthy()

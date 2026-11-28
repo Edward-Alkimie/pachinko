@@ -3,6 +3,8 @@
  * arcade mode and "Watch a 100-ball round", physics v2). Below it: on-chain play, the Verify view
  * (with the Replay form), the v1 board and the result panel. On-chain rounds and Verify replays are
  * still physics v1 (plan step 4b), so the v1 board shows only in Verify or while such a round plays.
+ * Layout: the machine (and the v1 board) in the main column; sign-in, on-chain play, the Verify panel,
+ * the result and "replay any seed" in the side column (below on narrow screens).
  *
  * Everything shown is derived from useRound's { result, tick }:
  *   - balls on the canvas = the recorded frame for the current tick
@@ -105,21 +107,22 @@ function App() {
         </nav>
       </header>
 
-      <div className="lantern-slot" hidden={route.view !== 'play'}>
-        <LanternFalls active={route.view === 'play'} />
-      </div>
-
       <div className="layout">
-        {(route.view === 'verify' || status !== 'idle') && (
-          <figure className="board">
-            <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
-            <figcaption>
-              <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
-              browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
-              operator must report exactly what the board shows.
-            </figcaption>
-          </figure>
-        )}
+        <div className="main-col">
+          <div className="lantern-slot" hidden={route.view !== 'play'}>
+            <LanternFalls active={route.view === 'play'} />
+          </div>
+          {(route.view === 'verify' || status !== 'idle') && (
+            <figure className="board">
+              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
+              <figcaption>
+                <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
+                browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
+                operator must report exactly what the board shows.
+              </figcaption>
+            </figure>
+          )}
+        </div>
 
         <aside className="side">
           <div className="side" hidden={route.view !== 'play'}>
@@ -150,12 +153,10 @@ function App() {
             operatorOutcomes={status === 'done' ? claim : null}
             error={state.error}
           />
-          {route.view === 'verify' && (
-            <details className="replay-any">
-              <summary>Advanced: replay any seed</summary>
-              <SeedInput onReplay={playSeed} disabled={isBusy} />
-            </details>
-          )}
+          <details className="replay-any">
+            <summary>Advanced: replay any seed</summary>
+            <SeedInput onReplay={playSeed} disabled={isBusy} />
+          </details>
         </aside>
       </div>
     </main>
