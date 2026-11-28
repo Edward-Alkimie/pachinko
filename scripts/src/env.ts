@@ -20,8 +20,6 @@ export interface ScriptEnv {
   readonly challengeWindowMs: bigint
   readonly verifierStakeMist: bigint
   readonly voteWindowMs: bigint
-  /** Payout per pocket in basis points (10 000 = 1×), one per physics pocket. */
-  readonly multipliersBps: readonly bigint[]
 }
 
 function optional(name: string, fallback: string): string {
@@ -48,17 +46,12 @@ export function loadEnv(): ScriptEnv {
       .filter(Boolean),
     grpcUrl: optional('SUI_GRPC_URL', 'https://fullnode.testnet.sui.io:443'),
     betMist: mist('PACHINKO_BET_MIST', '10000000'),
-    houseFundsMist: mist('PACHINKO_HOUSE_FUNDS_MIST', '50000000'),
+    // Godot pay values return ~5.9× the bet per round on average: fund enough for several rounds.
+    houseFundsMist: mist('PACHINKO_HOUSE_FUNDS_MIST', '1000000000'),
     operatorBondMist: mist('PACHINKO_OPERATOR_BOND_MIST', '10000000'),
     challengerBondMist: mist('PACHINKO_CHALLENGER_BOND_MIST', '10000000'),
     challengeWindowMs: mist('PACHINKO_CHALLENGE_WINDOW_MS', '30000'),
     verifierStakeMist: mist('PACHINKO_VERIFIER_STAKE_MIST', '20000000'),
     voteWindowMs: mist('PACHINKO_VOTE_WINDOW_MS', '60000'),
-    multipliersBps: optional('PACHINKO_MULTIPLIERS_BPS', '10000,10000,10000,10000,10000,10000,10000')
-      .split(',')
-      .map((part, i) => {
-        if (!/^\d+$/.test(part.trim())) throw new Error(`PACHINKO_MULTIPLIERS_BPS[${i}] is not a number`)
-        return BigInt(part.trim())
-      }),
   }
 }

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { describe, expect, it, vi } from 'vitest'
 import * as chain from '@pachinko/chain'
-import { RoundStatus, type Deployment, type RoundHistory, type RoundView } from '@pachinko/chain'
-import { DEFAULT_CONFIG } from '@pachinko/physics'
+import { RoundStatus, toOnchainBalls, type Deployment, type RoundHistory, type RoundView } from '@pachinko/chain'
+import { DEFAULT_CONFIG, LANTERN_FALLS_CONFIG, type Replay } from '@pachinko/physics'
+import type { Checker } from '../replay/checker'
 import { useVerifyRound } from './useVerifyRound'
 
 vi.mock('@pachinko/chain', async (importOriginal) => ({
@@ -14,12 +15,12 @@ vi.mock('@pachinko/chain', async (importOriginal) => ({
   fetchRoundHistory: vi.fn(),
 }))
 
-// docs/SPEC.md §3 golden fixture: seed 000102…1f, round 1.
-const GOLDEN_SEED = Uint8Array.from({ length: 32 }, (_, i) => i)
-const GOLDEN_HASH = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+const SEED = Uint8Array.from({ length: 32 }, (_, i) => i)
+const SEED_HEX = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
+const HASH = 'aa'.repeat(32)
 const DEPLOYMENT = { packageId: `0x${'01'.repeat(32)}` } as Deployment
 const CLIENT = {} as ClientWithCoreApi
-const HISTORY = { votes: [] } as unknown as RoundHistory
+const HISTORY = { votes: [], submitted: null } as unknown as RoundHistory
 
 function round(seed: Uint8Array | null, configVersion = DEFAULT_CONFIG.version): RoundView {
   return {
@@ -35,55 +36,130 @@ function round(seed: Uint8Array | null, configVersion = DEFAULT_CONFIG.version):
   }
 }
 
-function setUp(view: RoundView | null) {
+/** A replay whose balls land in `pockets`. */
+function replayOf(pockets: number[], version = DEFAULT_CONFIG.version): Replay {
+  return {
+    version,
+    engine: version === DEFAULT_CONFIG.version ? 'v1' : 'v2',
+    endTick: 10,
+    resultHash: HASH,
+    balls: pockets.map((pocket, ballId) => ({ ballId, pocket, landedTick: pocket < 0 ? -1 : 5, bonus: 0, flags: 0 })),
+    score: null,
+  }
+}
+
+function fakeChecker(replay: Replay | Error) {
+  const checker = {
+    replay: vi.fn<Checker['replay']>(async () => {
+      if (replay instanceof Error) throw replay
+      return replay
+    }),
+    selfTest: vi.fn<Checker['selfTest']>(),
+  }
+  return checker
+}
+
+function setUp(view: RoundView | null, history: RoundHistory = HISTORY) {
   vi.mocked(chain.findRoundByNumber).mockResolvedValue(
     view ? ({ round: '0xab', bet: '10000000' } as Awaited<ReturnType<typeof chain.findRoundByNumber>>) : null,
   )
   if (view) vi.mocked(chain.fetchRound).mockResolvedValue(view)
-  vi.mocked(chain.fetchRoundHistory).mockResolvedValue(HISTORY)
+  vi.mocked(chain.fetchRoundHistory).mockResolvedValue(history)
 }
 
 describe('useVerifyRound', () => {
-  it('reads the round without replaying it, then checks it with the board replay', async () => {
-    setUp(round(GOLDEN_SEED))
-    const playOnBoard = vi.fn(async () => GOLDEN_HASH)
-    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, playOnBoard))
+  it('checks the round by itself, without the board, with the engine of its version', async () => {
+    setUp(round(SEED))
+    const checker = fakeChecker(replayOf([0, 1]))
+    const watch = vi.fn(async () => HASH)
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, watch, checker))
     await act(() => result.current.verify(1n))
+    await waitFor(() => expect(result.current.state).toMatchObject({ check: { status: 'done' } }))
+    expect(checker.replay).toHaveBeenCalledWith(SEED_HEX, 1n, DEFAULT_CONFIG.version)
     expect(result.current.state).toMatchObject({
       status: 'done',
       roundId: 1n,
-      replay: 'none',
-      result: { betMist: 10_000_000n, canReplay: true, replayHash: null, history: HISTORY },
+      watch: { status: 'none' },
+      result: { betMist: 10_000_000n, canReplay: true, history: HISTORY },
+      check: { status: 'done', replay: { resultHash: HASH }, diff: null },
     })
-    expect(playOnBoard).not.toHaveBeenCalled()
-
-    await act(() => result.current.replayOnBoard())
-    expect(playOnBoard).toHaveBeenCalledWith('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', 1n)
-    expect(result.current.state).toMatchObject({ status: 'done', replay: 'done', result: { replayHash: GOLDEN_HASH } })
-    expect(result.current.ownReplayPlaying).toBe(false)
+    expect(watch).not.toHaveBeenCalled()
   })
 
-  it('marks a replay cut short as interrupted, with no hash', async () => {
-    setUp(round(GOLDEN_SEED))
-    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, async () => null))
+  it('lists the balls where the submitted records differ from the check', async () => {
+    const lost = { pocket: -1, bonus: 0, flags: 0, landedTick: 0xffffffff }
+    const claimed = [{ pocket: 0, bonus: 0, flags: 0, landedTick: 5 }, { pocket: 4, bonus: 0, flags: 0, landedTick: 5 }, lost]
+    const submitted = { balls: Array.from(toOnchainBalls(claimed)), result_hash: [] }
+    setUp(round(SEED), { ...HISTORY, submitted } as unknown as RoundHistory)
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, vi.fn(), fakeChecker(replayOf([0, 1, 2]))))
     await act(() => result.current.verify(1n))
-    await act(() => result.current.replayOnBoard())
-    expect(result.current.state).toMatchObject({ status: 'done', replay: 'interrupted', result: { replayHash: null } })
+    await waitFor(() => expect(result.current.state).toMatchObject({ check: { status: 'done' } }))
+    expect(result.current.state).toMatchObject({
+      check: {
+        diff: [
+          { ballId: 1, replay: { pocket: 1 }, claimed: { pocket: 4 } },
+          { ballId: 2, replay: { pocket: 2 }, claimed: lost },
+        ],
+      },
+    })
   })
 
-  it('does not replay a round of another physics version', async () => {
-    setUp(round(GOLDEN_SEED, 'pachinko-v9'))
-    const playOnBoard = vi.fn(async () => GOLDEN_HASH)
-    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, playOnBoard))
+  it('checks a Lantern Falls (v2) round too, and watches it with its version', async () => {
+    const v2 = LANTERN_FALLS_CONFIG.version
+    setUp(round(SEED, v2))
+    const checker = fakeChecker(replayOf([3], v2))
+    const watch = vi.fn(async () => HASH)
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, watch, checker))
     await act(() => result.current.verify(1n))
-    await act(() => result.current.replayOnBoard())
-    expect(playOnBoard).not.toHaveBeenCalled()
-    expect(result.current.state).toMatchObject({ status: 'done', result: { canReplay: false, replayHash: null } })
+    await waitFor(() => expect(result.current.state).toMatchObject({ check: { status: 'done' } }))
+    expect(checker.replay).toHaveBeenCalledWith(SEED_HEX, 1n, v2)
+
+    await act(() => result.current.watchOnBoard())
+    expect(watch).toHaveBeenCalledWith(SEED_HEX, 1n, v2)
+    expect(result.current.state).toMatchObject({ watch: { status: 'done', hash: HASH } })
+    expect(result.current.ownWatchPlaying).toBe(false)
+  })
+
+  it('marks a watch cut short as interrupted; the check stands', async () => {
+    setUp(round(SEED))
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, async () => null, fakeChecker(replayOf([0]))))
+    await act(() => result.current.verify(1n))
+    await waitFor(() => expect(result.current.state).toMatchObject({ check: { status: 'done' } }))
+    await act(() => result.current.watchOnBoard())
+    expect(result.current.state).toMatchObject({ watch: { status: 'interrupted' }, check: { status: 'done' } })
+  })
+
+  it('reports a check that fails', async () => {
+    setUp(round(SEED))
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, vi.fn(), fakeChecker(new Error('wasm failed'))))
+    await act(() => result.current.verify(1n))
+    await waitFor(() => expect(result.current.state).toMatchObject({ check: { status: 'error', error: 'wasm failed' } }))
+  })
+
+  it('does not check or watch a round of a physics version this page does not have', async () => {
+    setUp(round(SEED, 'pachinko-v9'))
+    const checker = fakeChecker(replayOf([0]))
+    const watch = vi.fn(async () => HASH)
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, watch, checker))
+    await act(() => result.current.verify(1n))
+    await act(() => result.current.watchOnBoard())
+    expect(checker.replay).not.toHaveBeenCalled()
+    expect(watch).not.toHaveBeenCalled()
+    expect(result.current.state).toMatchObject({ result: { canReplay: false }, check: { status: 'none' } })
+  })
+
+  it('has nothing to check before the seed is drawn', async () => {
+    setUp(round(null))
+    const checker = fakeChecker(replayOf([0]))
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, vi.fn(), checker))
+    await act(() => result.current.verify(1n))
+    expect(checker.replay).not.toHaveBeenCalled()
+    expect(result.current.state).toMatchObject({ result: { seedHex: null, canReplay: false }, check: { status: 'none' } })
   })
 
   it('reports a round number that does not exist', async () => {
     setUp(null)
-    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, async () => null))
+    const { result } = renderHook(() => useVerifyRound(DEPLOYMENT, CLIENT, vi.fn(), fakeChecker(replayOf([0]))))
     await act(() => result.current.verify(99n))
     expect(result.current.state).toEqual({ status: 'error', roundId: 99n, error: 'No round #99 on this deployment.' })
   })

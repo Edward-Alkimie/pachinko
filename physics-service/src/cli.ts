@@ -1,9 +1,9 @@
 /**
- * Replay CLI entry point:  npm run replay -- <seed> [roundId]
+ * Replay CLI entry point:  npm run replay -- <seed> [roundId] [--physics <version | v1 | v2>]
  * The logic lives in replay.ts (tested); this file only touches the terminal.
  * Exit codes: 0 ok · 2 bad arguments.
  */
-import { DEFAULT_CONFIG, initPhysics } from '@pachinko/physics'
+import { initPhysics } from '@pachinko/physics'
 import { parseReplayArgs, replayReport } from './replay'
 
 async function main(): Promise<void> {
@@ -14,7 +14,7 @@ async function main(): Promise<void> {
     return
   }
   await initPhysics()
-  console.info(replayReport(args.value.seedHex, args.value.roundId, DEFAULT_CONFIG))
+  console.info(replayReport(args.value.seedHex, args.value.roundId, args.value.version))
 }
 
 void main()

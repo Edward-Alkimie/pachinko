@@ -82,8 +82,17 @@ Response 200 (also when balls differ):
 Errors: 400 `{error}` bad JSON or field · 409 `{error}` `configVersion` differs from the
 service's · 413 body over 16 KiB · 404 other routes · 500 `{error: "internal error"}`.
 
-Replay CLI: `npm run replay -- <seed> [roundId]` prints end tick, `resultHash`, pocket
-tally and outcomes for one round (exit code 2 on bad arguments).
+Replay CLI: `npm run replay -- <seed> [roundId] [--physics <version | v1 | v2>]` prints end
+tick, `resultHash`, pocket tally and outcomes for one round (v2 adds lost balls, win × bet,
+storms, patterns, jackpots); exit code 2 on bad arguments or an unknown version. Without
+`--physics` it replays the on-chain version (`pachinko-v0.1.0`).
+
+**Replay by version.** A round is always checked with the engine of the physics version it
+records (`replayRound`, `engineFor` in `@pachinko/physics`), never "the current one". A released
+version is never edited: any change to physics, layout, config or the Rapier package is a new
+version string with its own engine entry and golden round (`GOLDEN_ROUNDS`). `selfTest()` re-runs
+the golden rounds, so any machine (the browser's "Check this browser's physics") can confirm it
+computes the same results as every other.
 
 
 ## 7. On-chain round (`contracts/pachinko`, v0)
@@ -127,13 +136,26 @@ Refunded     { round: ID, round_id: u64, player: address, amount: u64 }
 Aborts: `EZeroBet` (0), `ESeedAlreadyDrawn` (1), `ENotSeeded` (2), `ENotSubmitted` (3), `ENotChallenged` (4),
 `ESubmitWindowOpen` (5), `EZeroSubmitWindow` (6), `ETakeWindowOpen` (7), `EZeroTakeWindow` (8).
 
-### 7.2 `verification` module
-Outcomes on-chain are `vector<u16>`, one per ball; `0xFFFF` = `-1` (never landed). These are the
-§3 `i16 BE` bytes, so `verification::result_hash` equals `hashRoundResult` (tested against the §3 golden fixture).
+### 7.2 `verification` and `scoring` modules (Lantern Falls, `pachinko-v0.2.0`)
+Since plan step 4a the contract plays Lantern Falls only: `round::INITIAL_CONFIG_VERSION` is `pachinko-v0.2.0`.
+Rounds of the v1 board (`pachinko-v0.1.0`, earlier deployments) stay checkable off-chain (§6, `replayRound`).
 
-`House` (shared, created by admin): `treasury: Balance<SUI>`, `multipliers_bps: vector<u64>` (one per
-pocket, 10 000 = 1×, max 100×), `balls_per_round`, `operator_bond`, `challenger_bond`, `challenge_window_ms`,
-`vote_window_ms`, `pool: committee::Pool` (`stake: u64`, `members: vector<address>`, stakes by address).
+Results on-chain are `balls: vector<u8>`: the §8.4 per-ball records, 7 bytes each (pocket i8 with
+`0xFF` = lost, bonus, flags, landed tick u32 BE). These are the exact bytes the RESULT-V2 hash covers, so
+`verification::result_hash` equals `hashRoundResultV2` (tested against the §8.4 golden fixture), and
+`scoring::parse_balls` checks every field (pocket < pockets, or lost ⇔ tick `0xFFFFFFFF`; flags ≤ 3).
+`@pachinko/chain` encodes them with `toOnchainBalls` / `fromOnchainBalls`.
+
+`House` (shared, created by admin): `treasury: Balance<SUI>`, `rules: scoring::PayRules`, `balls_per_round`
+(≤ 10 000), `operator_bond`, `challenger_bond`, `challenge_window_ms`, `vote_window_ms`,
+`pool: committee::Pool` (`stake: u64`, `members: vector<address>`, stakes by address).
+
+`scoring::PayRules` (copy, drop, store; built by `scoring::new_rules` in the House's creation transaction):
+`hoard_pocket: u8`, `hits_for_storm`, `storm_marbles`, `calm_hoard_bps`, `storm_pocket_bps: vector<u64>` (one per
+pocket: its length is the number of pockets, 2–127), `bonus_point_bps`, `twin_dragons_bps`, `mirror_bps`,
+`wings_bps`, `staircase_bps`, `full_moon_bps`, `jackpot_bps` (each ≤ 10 000 000 = 1000×). `scoring::total_bps`
+scores a round exactly as §8.4 (`createScorer` / `scoreRound`; Move tests check the golden round and one case
+per rule against values from the TypeScript scorer). `scoring` aborts: `EInvalidRules` (0), `EInvalidBalls` (1).
 
 `Dispute` (dynamic field on a challenged `Round`, key `DisputeKey()`; removed when settled):
 `deadline_ms: u64`, `excluded: vector<address>` (operator, challenger, player: never drawn), `committee: vector<address>`
@@ -143,14 +165,14 @@ pocket, 10 000 = 1×, max 100×), `balls_per_round`, `operator_bond`, `challenge
 Moved into the `Submission` by `submit_result`, or split by `refund_unsubmitted`.
 
 `Submission` (dynamic field on `Round`, key `SubmissionKey()`; kept after settlement as the final result):
-`house: ID`, `operator: address`, `outcomes: vector<u16>`, `result_hash: vector<u8>`, `deadline_ms: u64`,
+`house: ID`, `operator: address`, `balls: vector<u8>`, `result_hash: vector<u8>`, `deadline_ms: u64`,
 `operator_bond`, `challenger: Option<address>`, `challenger_bond`.
 
 Entry functions:
 ```move
 entry fun take_round(_: &OperatorCap, round: &mut Round, house: &House, bond: Coin<SUI>, r: &Random,
     clock: &Clock, ctx: &mut TxContext)                                                  // BET_LOCKED → SEEDED: bond locked, then seed drawn
-public fun submit_result(_: &OperatorCap, round: &mut Round, house: &House, outcomes: vector<u16>,
+public fun submit_result(_: &OperatorCap, round: &mut Round, house: &House, balls: vector<u8>,
     result_hash: vector<u8>, clock: &Clock, ctx: &mut TxContext)                         // SEEDED → SUBMITTED (the taker only; uses the take's bond)
 public fun refund_unsubmitted(round: &mut Round, clock: &Clock, ctx: &mut TxContext)  // SEEDED → REFUNDED, now ≥ submit_deadline_ms:
                                                                                          // player gets bet + 90 % of the bond, the sender 10 %
@@ -160,41 +182,43 @@ public fun finalize(round: &mut Round, house: &mut House, clock: &Clock, ctx: &m
                                                                                          // SUBMITTED → FINALIZED, now ≥ deadline_ms
 entry fun select_committee(round: &mut Round, house: &mut House, r: &Random, clock: &Clock,
     ctx: &mut TxContext)                                                                 // CHALLENGED: draws 3 verifiers (separate tx)
-public fun vote(round: &mut Round, house: &mut House, outcomes: vector<u16>, clock: &Clock,
+public fun vote(round: &mut Round, house: &mut House, balls: vector<u8>, clock: &Clock,
     ctx: &mut TxContext)                                                                 // drawn verifier; 2nd matching vote → FINALIZED
 public fun resolve_by_admin(_: &AdminCap, round: &mut Round, house: &mut House,
-    correct_outcomes: vector<u16>, clock: &Clock, ctx: &mut TxContext)                  // fallback after the vote deadline → FINALIZED
+    correct_balls: vector<u8>, clock: &Clock, ctx: &mut TxContext)                      // fallback after the vote deadline → FINALIZED
 public fun join_pool(house: &mut House, stake: Coin<SUI>, ctx: &mut TxContext)       // exact verifier stake
 public fun leave_pool(house: &mut House, ctx: &mut TxContext): Coin<SUI>             // not while drawn for an open dispute
-public fun result_hash(config_version: &String, seed: &vector<u8>, round_id: u64, outcomes: &vector<u16>): vector<u8>
+public fun result_hash(config_version: &String, seed: &vector<u8>, round_id: u64, balls: &vector<u8>): vector<u8>
 ```
-Admin: `issue_operator_cap(&AdminCap, recipient, ctx)`, `create_house(&AdminCap, multipliers_bps,
+Admin: `issue_operator_cap(&AdminCap, recipient, ctx)`, `create_house(&AdminCap, rules: PayRules,
 balls_per_round, operator_bond, challenger_bond, challenge_window_ms, verifier_stake, vote_window_ms, ctx)`,
 `withdraw_house(&AdminCap, house, amount, ctx): Coin<SUI>`. Anyone: `fund_house(house, Coin<SUI>)`.
 
-Verdict: `operator_honest = (submitted result_hash == result_hash(correct_outcomes))`, where the correct outcomes
+Verdict: `operator_honest = (submitted result_hash == result_hash(correct_balls))`, where the correct records
 are the 2 matching committee votes, or the admin's after the vote deadline. Bonds: by the committee, the winner
 gets its own bond + half the loser's and the majority voters split the other half (plus stake slashed from
 minority voters, who leave the pool); by the admin fallback, the winner gets both and drawn verifiers that
 voted wrong or not at all are slashed (half their stake, to the treasury). Details: `docs/CONTRACTS.md` §11.
 
-Payout (placeholder): `payout = bet × Σ multipliers_bps[outcome] / (ball_count × 10 000)`, `0xFFFF` pays 0.
+Payout: `payout = floor(bet × scoring::total_bps(rules, balls) / (ball_count × 10 000))` (= physics `payoutFor`).
+The Godot pay values are used for now (≈ 492 % return to player); real-money values with a house edge are a
+later House setting, not a contract change.
 
 Events:
 ```move
 RoundTaken      { round: ID, round_id: u64, house: ID, operator: address, bond: u64 }
 BondForfeited   { round: ID, round_id: u64, operator: address, to_player: u64, tip: u64, caller: address }
-ResultSubmitted { round: ID, round_id: u64, operator: address, outcomes: vector<u16>, result_hash: vector<u8>, bond: u64, deadline_ms: u64 }
+ResultSubmitted { round: ID, round_id: u64, operator: address, balls: vector<u8>, result_hash: vector<u8>, bond: u64, deadline_ms: u64 }
 Challenged      { round: ID, round_id: u64, challenger: address, bond: u64 }
 CommitteeSelected { round: ID, round_id: u64, committee: vector<address>, deadline_ms: u64 }
 Voted           { round: ID, round_id: u64, voter: address, result_hash: vector<u8> }
 Resolved        { round: ID, round_id: u64, operator_honest: bool, winner: address, award: u64, by_committee: bool, result_hash: vector<u8> }
 Finalized       { round: ID, round_id: u64, player: address, payout: u64, result_hash: vector<u8> }
 ```
-Aborts: `EInvalidHouseConfig` (0), `EWrongBallCount` (1), `EInvalidOutcome` (2), `EHashMismatch` (3),
+Aborts: `EInvalidHouseConfig` (0), `EWrongBallCount` (1: not 7 bytes × `balls_per_round`), `EHashMismatch` (3),
 `EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), `EHouseInsolvent` (8),
 `ENoDispute` (9), `EWrongOperator` (10: only the operator that took the round may submit). Wrong status aborts
-with the `round` errors (§7.1).
+with the `round` errors (§7.1); an invalid record with `scoring::EInvalidBalls`.
 
 `committee` events (the verifier pool):
 ```move
@@ -210,9 +234,12 @@ VerifierSlashed { verifier: address, amount: u64 }
 Everything that talks to the contracts imports this package (scripts, operator, frontend, verifier).
 
 - **Named deployments:** each teammate has their own copy of the contracts, in `chain/src/deployments/<name>.json`:
-  `{ network: "testnet", packageId, gameId, houseId, adminCapId, operatorCapId, house: { multipliersBps[],
-  ballsPerRound, operatorBondMist, challengerBondMist, challengeWindowMs, verifierStakeMist, voteWindowMs } }`.
-  u64 values are decimal strings.
+  `{ network: "testnet", packageId, gameId, houseId, adminCapId, operatorCapId, house: { rules: { hoardPocket,
+  hitsForStorm, stormMarbles, calmHoardBps, stormPocketBps[], bonusPointBps, twinDragonsBps, mirrorBps, wingsBps,
+  staircaseBps, fullMoonBps, jackpotBps }, ballsPerRound, operatorBondMist, challengerBondMist, challengeWindowMs,
+  verifierStakeMist, voteWindowMs } }`. u64 values are decimal strings. A file from before the Lantern Falls House
+  (with `multipliersBps`) is rejected with "redeploy"; the page then plays off-chain only. `payRulesOf` turns
+  `rules` into physics `PayRules`, `payRulesSettings` the other way (the deploy script uses `payRulesFor`).
   - **Selecting:** `PACHINKO_DEPLOYMENT=<name>` in `.env` picks the file (lowercase letters, digits, dashes).
   - **Writing:** `npm run deploy:testnet` writes it, a redeploy replaces it, and the files are committed since the ids are public.
   - **Frontend:** `VITE_PACHINKO_DEPLOYMENT=<name>` (same file, read through a Vite glob).
@@ -330,11 +357,12 @@ are dynamic, translation-locked, gravity 0, never sleep, with Godot's mass and i
      - all 7 pockets hit this storm → Full Moon (`full_moon_x`), once per storm.
 
      Each pattern pays mult·10 000. After the 20th storm landing the storm ends and the lanterns reset.
-  - Round payout = `floor(bet × Σ win_bps / (ball_count × 10 000))` (the v1 shape, §7.2).
+  - Round payout = `floor(bet × Σ win_bps / (ball_count × 10 000))`; on-chain `scoring::total_bps` (§7.2).
 - Jackpot: arcade mode keeps Godot's pool (starts at `jackpot_seed`, + ceil(bet·`jackpot_feed`) per
   marble): `jackpot: { mode: 'pool' }` reports the hit and pays 0 bps, and the arcade pays its pool.
-  On-chain uses a fixed `jackpot_x` (provisionally **500** × one ball's stake, `JACKPOT_X_PROVISIONAL`),
-  set for real in plan step 4a, with the Move payout rewritten to match.
+  On-chain uses a fixed `jackpot_x` (**500** × one ball's stake, `JACKPOT_X_PROVISIONAL`), stored in the
+  House as `jackpot_bps` (§7.2).
 - Payout rate with the Godot values unchanged (`npm run stats:v2 -- --seeds 20`): return to player
   **≈ 492 %**, best round 10.3× the bet, worst 1.27×; 1.8 storms and 0.1 jackpots per round. The Godot
-  table was balanced for free credits, so step 4a must choose real-money multipliers with a house edge.
+  table was balanced for free credits; the House uses it as is for now (decision of 2026-11-28), and real-money
+  multipliers with a house edge are a later House setting.

@@ -27,3 +27,9 @@ htmlcov/
 
 # Move build output
 contracts/**/build/
+.reports/
+
+## .claude and godot
+
+.claude
+godot

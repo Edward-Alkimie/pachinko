@@ -34,7 +34,7 @@ fun create_round_locks_bet_with_sequential_ids() {
     assert_eq!(round.player(), PLAYER);
     assert_eq!(round.status(), BET_LOCKED);
     assert!(round.seed().is_empty());
-    assert_eq!(*round.config_version(), b"pachinko-v0.1.0".to_string());
+    assert_eq!(*round.config_version(), b"pachinko-v0.2.0".to_string());
     ts::return_shared(round);
     scenario.end();
 }

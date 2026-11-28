@@ -76,3 +76,5 @@ export type {
   StepEvents,
 } from './v2/runRoundV2'
 export type { BallPosition, Frame, RoundOptions, RoundResult } from './runRound'
+export { GOLDEN_ROUNDS, diffBalls, diffRecords, engineFor, replayRound, selfTest } from './replay'
+export type { BallDiff, Engine, GoldenRound, RecordDiff, Replay, ReplayBall, ReplayScore, SelfTestResult } from './replay'

@@ -3,6 +3,7 @@
 module pachinko::test_helpers;
 
 use pachinko::round::{Self, AdminCap, Game, Round};
+use pachinko::scoring::{Self, PayRules};
 use pachinko::verification::{Self, House, OperatorCap};
 use sui::clock::Clock;
 use sui::coin;
@@ -14,6 +15,17 @@ const ADMIN: address = @0xAD;
 
 /// Address that publishes the package and holds the `AdminCap`.
 public fun admin(): address { ADMIN }
+
+/// The Godot pay values (`payRulesFor(LANTERN_FALLS_CONFIG)` in physics): HOARD is pocket 3,
+/// 4 lanterns start a storm of 20 landings, calm HOARD 6×, storm pockets 2/3/5/10/5/3/2×, bonus
+/// point 0.5×, Twin Dragons 10×, Mirror 10×, Wings 12×, Staircase 15×, Full Moon 20×, jackpot 500×.
+public fun lantern_rules(): PayRules {
+    scoring::new_rules(
+        3, 4, 20, 60_000,
+        vector[20_000, 30_000, 50_000, 100_000, 50_000, 30_000, 20_000],
+        5_000, 100_000, 100_000, 120_000, 150_000, 200_000, 5_000_000,
+    )
+}
 
 /// Scenario with `Clock`, a ready `Random`, and the package initialised by `admin()`.
 public fun begin(): Scenario {
@@ -44,13 +56,13 @@ public fun create_round(scenario: &mut Scenario, player: address, bet: u64) {
     ts::return_shared(game);
 }
 
-/// Gives `operator` an `OperatorCap` and creates a small unfunded House (7 pockets at 1×, 4 balls,
+/// Gives `operator` an `OperatorCap` and creates a small unfunded House (Godot pay table, 4 balls,
 /// operator bond `bond`), for tests that only need to take rounds.
 public fun setup_house(scenario: &mut Scenario, operator: address, bond: u64) {
     scenario.next_tx(ADMIN);
     let cap = scenario.take_from_sender<AdminCap>();
     verification::issue_operator_cap(&cap, operator, scenario.ctx());
-    verification::create_house(&cap, vector[10_000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000], 4, bond, 300, 60_000, 1_000, 120_000, scenario.ctx());
+    verification::create_house(&cap, lantern_rules(), 4, bond, 300, 60_000, 1_000, 120_000, scenario.ctx());
     scenario.return_to_sender(cap);
 }
 

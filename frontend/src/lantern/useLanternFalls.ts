@@ -4,6 +4,9 @@
  * Physics ticks at 120 Hz (4× in test mode / fast-forward); the 3D view pulls the latest frame
  * through `read()` and the HUD re-renders about ten times a second, or at once on a banner.
  *
+ * `watchSeed(seed, round)` plays a given round (Verify / "replay any seed" for v2 rounds); `onRoundEnd`
+ * reports each watched round's end: its result hash, or null when it was left before the balls landed.
+ *
  * Keys (as in the Godot game), only while `active` and not typing in a field:
  * Space launch (hold = auto-fire) · ↑/↓ bet · R new game · T test mode · H clear landing stats.
  */
@@ -57,6 +60,19 @@ export interface ShownBanner extends Banner {
   readonly id: number
 }
 
+/** A watched round ended: `resultHash` null = it was left (new round, back to arcade) before it finished. */
+export interface RoundEnd {
+  readonly seedHex: string
+  readonly roundId: bigint
+  readonly resultHash: string | null
+  /** The `tag` given to `watchSeed` (null for rounds started from the panel). */
+  readonly tag: number | null
+}
+
+export interface LanternOptions {
+  readonly onRoundEnd?: (end: RoundEnd) => void
+}
+
 export interface LanternGame {
   readonly ready: boolean
   readonly error: string | null
@@ -74,6 +90,8 @@ export interface LanternGame {
     toggleTest(): void
     clearStats(): void
     watchRound(): void
+    /** Plays this seed + round id (64 hex chars); `tag` comes back in its `RoundEnd`. */
+    watchSeed(seedHex: string, roundId: bigint, tag?: number): void
     backToArcade(): void
     toggleFast(): void
   }
@@ -84,6 +102,7 @@ interface Watching {
   scorer: Scorer
   seedHex: string
   roundId: bigint
+  tag: number | null
   landed: number
   lost: number
   patterns: PatternHit[]
@@ -97,7 +116,7 @@ function randomSeed(): Uint8Array {
   return globalThis.crypto.getRandomValues(new Uint8Array(32))
 }
 
-export function useLanternFalls(active: boolean): LanternGame {
+export function useLanternFalls(active: boolean, options: LanternOptions = {}): LanternGame {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<GameMode>('arcade')
@@ -112,6 +131,8 @@ export function useLanternFalls(active: boolean): LanternGame {
   const activeRef = useRef(active)
   const frameRef = useRef<FrameV2 | null>(null)
   const bannerSeq = useRef(0)
+  const onRoundEndRef = useRef(options.onRoundEnd)
+  onRoundEndRef.current = options.onRoundEnd
 
   useEffect(() => {
     activeRef.current = active
@@ -186,6 +207,7 @@ export function useLanternFalls(active: boolean): LanternGame {
         if (w.resultHash === null) {
           w.resultHash = w.runner.result().resultHash
           playFanfare(w.scorer.jackpots > 0)
+          onRoundEndRef.current?.({ seedHex: w.seedHex, roundId: w.roundId, resultHash: w.resultHash, tag: w.tag })
           return true
         }
         return false
@@ -300,14 +322,23 @@ export function useLanternFalls(active: boolean): LanternGame {
     refresh()
   }
 
-  const startRound = () => {
-    watchRef.current?.runner.free()
-    const seedHex = randomSeedHex()
+  /** Frees the watched round; one left before it finished is reported as such. */
+  const leaveRound = () => {
+    const w = watchRef.current
+    if (!w) return
+    w.runner.free()
+    watchRef.current = null
+    if (w.resultHash === null) onRoundEndRef.current?.({ seedHex: w.seedHex, roundId: w.roundId, resultHash: null, tag: w.tag })
+  }
+
+  const startRound = (seedHex: string = randomSeedHex(), roundId = 1n, tag: number | null = null) => {
+    leaveRound()
     watchRef.current = {
-      runner: createRoundRunnerV2(parseSeed(seedHex), 1n, CONFIG),
+      runner: createRoundRunnerV2(parseSeed(seedHex), roundId, CONFIG),
       scorer: createScorer(payRulesFor(CONFIG)),
       seedHex,
-      roundId: 1n,
+      roundId,
+      tag,
       landed: 0,
       lost: 0,
       patterns: [],
@@ -355,10 +386,10 @@ export function useLanternFalls(active: boolean): LanternGame {
       reset: withArcade((a) => a.reset()),
       toggleTest: withArcade((a) => a.toggleTest()),
       clearStats: withArcade((a) => a.clearStats()),
-      watchRound: startRound,
+      watchRound: () => startRound(),
+      watchSeed: (seedHex, roundId, tag) => startRound(seedHex, roundId, tag ?? null),
       backToArcade: () => {
-        watchRef.current?.runner.free()
-        watchRef.current = null
+        leaveRound()
         modeRef.current = 'arcade'
         setMode('arcade')
       },

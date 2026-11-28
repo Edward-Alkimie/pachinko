@@ -3,6 +3,7 @@
  * `ReplayCommand` is the CLI line that checks a round without trusting this website.
  */
 import { useEffect, useState } from 'react'
+import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { shortHex } from '../lib/hex'
 import './CopyValue.css'
 
@@ -46,14 +47,23 @@ export function CopyValue({ label, value, display = shortHex(value), className =
 }
 
 /** The `npm run replay` line for a round, for anyone who'd rather not trust this page's own check. */
-export function ReplayCommand({ intro, seedHex, roundId }: { intro: string; seedHex: string; roundId: bigint }) {
+interface ReplayCommandProps {
+  readonly intro: string
+  readonly seedHex: string
+  readonly roundId: bigint
+  /** The round's physics version; added as `--physics` when it is not the CLI's default (v1). */
+  readonly version?: string
+}
+
+export function ReplayCommand({ intro, seedHex, roundId, version = DEFAULT_CONFIG.version }: ReplayCommandProps) {
+  const physics = version === DEFAULT_CONFIG.version ? '' : ` --physics ${version}`
   return (
     <div className="replay-command">
       <span className="hint">{intro}</span>
       <CopyValue
         label="replay command"
-        value={`npm run replay -- ${seedHex} ${roundId}`}
-        display={`npm run replay -- ${shortHex(seedHex)} ${roundId}`}
+        value={`npm run replay -- ${seedHex} ${roundId}${physics}`}
+        display={`npm run replay -- ${shortHex(seedHex)} ${roundId}${physics}`}
         as="div"
       />
     </div>

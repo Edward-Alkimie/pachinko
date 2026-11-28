@@ -49,7 +49,7 @@ export const ResultSubmitted = bcs.struct('ResultSubmitted', {
   round: bcs.Address,
   round_id: bcs.u64(),
   operator: bcs.Address,
-  outcomes: bcs.vector(bcs.u16()),
+  balls: bcs.vector(bcs.u8()), // 7 bytes per ball: fromOnchainBalls
   result_hash: bcs.vector(bcs.u8()),
   bond: bcs.u64(),
   deadline_ms: bcs.u64(),

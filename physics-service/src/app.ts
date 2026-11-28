@@ -2,8 +2,9 @@
  * HTTP app for the backend physics check (plain node:http, no framework).
  *
  *   GET  /health  → 200 { status: 'ok', configVersion }
- *   POST /verify  → re-run the seed, compare each ball (see verify.ts)
- *                   200 { ok, mismatches[], serverOutcomes, resultHash, ... }
+ *   POST /verify  → re-run the seed, compare each ball: v1 rounds with `outcomes` (verify.ts),
+ *                   Lantern Falls rounds (configVersion pachinko-v0.2.0) with `balls` (verifyV2.ts)
+ *                   200 { ok, mismatches[], serverOutcomes | serverBalls, resultHash, ... }
  *                   400 bad JSON / bad field · 409 other physics version
  *                   413 body too large · 500 unexpected error
  *   anything else → 404
@@ -15,10 +16,11 @@
  * event loop. Fine for the MVP; move to worker threads if load requires it.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { DEFAULT_CONFIG, initPhysics, type MachineConfig } from '@pachinko/physics'
+import { DEFAULT_CONFIG, LANTERN_FALLS_CONFIG, initPhysics, type MachineConfig } from '@pachinko/physics'
 import { parseVerifyRequest, verifyRound } from './verify'
+import { parseVerifyV2Request, verifyRoundV2 } from './verifyV2'
 
-/** A /verify body is ~500 bytes (100 outcomes); 16 KiB leaves plenty of room. */
+/** A /verify body is ~500 bytes (100 outcomes), ~6 KB with v2 ball records; 16 KiB leaves room. */
 export const MAX_BODY_BYTES = 16 * 1024
 
 /** Thrown by readBody when the body exceeds MAX_BODY_BYTES. */
@@ -58,6 +60,15 @@ async function handleVerify(req: IncomingMessage, res: ServerResponse, config: M
     body = JSON.parse(raw)
   } catch {
     return send(res, 400, { error: 'body is not valid JSON' })
+  }
+
+  // Lantern Falls rounds carry per-ball records.
+  const version = (body as { configVersion?: unknown } | null)?.configVersion
+  if (version === LANTERN_FALLS_CONFIG.version) {
+    const v2 = parseVerifyV2Request(body)
+    if (!v2.ok) return send(res, 400, { error: v2.error })
+    await initPhysics()
+    return send(res, 200, verifyRoundV2(v2.value))
   }
 
   const parsed = parseVerifyRequest(body, config)

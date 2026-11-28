@@ -4,10 +4,10 @@
  */
 import { Transaction } from '@mysten/sui/transactions'
 import { fromHex } from '@mysten/sui/utils'
+import { toOnchainBalls, type OnchainBall } from './balls'
 import type { Deployment, HouseSettings } from './deployment'
-import { toOnchainOutcomes } from './outcomes'
 
-/** Admin: give `operator` an OperatorCap and create + share the House. */
+/** Admin: give `operator` an OperatorCap, build the pay rules (`scoring::new_rules`) and create + share the House. */
 export function setUpHouseTx(
   packageId: string,
   adminCapId: string,
@@ -19,11 +19,29 @@ export function setUpHouseTx(
     target: `${packageId}::verification::issue_operator_cap`,
     arguments: [tx.object(adminCapId), tx.pure.address(operator)],
   })
+  const r = house.rules
+  const [rules] = tx.moveCall({
+    target: `${packageId}::scoring::new_rules`,
+    arguments: [
+      tx.pure.u8(Number(r.hoardPocket)),
+      tx.pure.u64(r.hitsForStorm),
+      tx.pure.u64(r.stormMarbles),
+      tx.pure.u64(r.calmHoardBps),
+      tx.pure.vector('u64', r.stormPocketBps.map(BigInt)),
+      tx.pure.u64(r.bonusPointBps),
+      tx.pure.u64(r.twinDragonsBps),
+      tx.pure.u64(r.mirrorBps),
+      tx.pure.u64(r.wingsBps),
+      tx.pure.u64(r.staircaseBps),
+      tx.pure.u64(r.fullMoonBps),
+      tx.pure.u64(r.jackpotBps),
+    ],
+  })
   tx.moveCall({
     target: `${packageId}::verification::create_house`,
     arguments: [
       tx.object(adminCapId),
-      tx.pure.vector('u64', house.multipliersBps.map(BigInt)),
+      rules,
       tx.pure.u64(house.ballsPerRound),
       tx.pure.u64(house.operatorBondMist),
       tx.pure.u64(house.challengerBondMist),
@@ -101,11 +119,11 @@ export function reclaimUntakenTx(d: Deployment, roundObjectId: string): Transact
   return tx
 }
 
-/** Operator: post outcomes (physics encoding) + result hash (hex); the bond was locked at take. */
+/** Operator: post the ball records (physics `BallRecord`s) + result hash (hex); the bond was locked at take. */
 export function submitResultTx(
   d: Deployment,
   roundObjectId: string,
-  outcomes: readonly number[],
+  balls: readonly OnchainBall[],
   resultHashHex: string,
 ): Transaction {
   const tx = new Transaction()
@@ -115,7 +133,7 @@ export function submitResultTx(
       tx.object(d.operatorCapId),
       tx.object(roundObjectId),
       tx.object(d.houseId),
-      tx.pure.vector('u16', toOnchainOutcomes(outcomes)),
+      tx.pure.vector('u8', Array.from(toOnchainBalls(balls))),
       tx.pure.vector('u8', fromHex(resultHashHex)),
       tx.object.clock(),
     ],
@@ -144,26 +162,26 @@ export function selectCommitteeTx(d: Deployment, roundObjectId: string): Transac
   return tx
 }
 
-/** Drawn verifier: vote the outcomes it computed (physics encoding). */
-export function voteTx(d: Deployment, roundObjectId: string, outcomes: readonly number[]): Transaction {
+/** Drawn verifier: vote the ball records it computed. */
+export function voteTx(d: Deployment, roundObjectId: string, balls: readonly OnchainBall[]): Transaction {
   const tx = new Transaction()
   tx.moveCall({
     target: `${d.packageId}::verification::vote`,
     arguments: [
       tx.object(roundObjectId),
       tx.object(d.houseId),
-      tx.pure.vector('u16', toOnchainOutcomes(outcomes)),
+      tx.pure.vector('u8', Array.from(toOnchainBalls(balls))),
       tx.object.clock(),
     ],
   })
   return tx
 }
 
-/** Admin fallback, after the vote deadline: settle a challenged round with the correct outcomes. */
+/** Admin fallback, after the vote deadline: settle a challenged round with the correct ball records. */
 export function resolveByAdminTx(
   d: Deployment,
   roundObjectId: string,
-  correctOutcomes: readonly number[],
+  correctBalls: readonly OnchainBall[],
 ): Transaction {
   const tx = new Transaction()
   tx.moveCall({
@@ -172,7 +190,7 @@ export function resolveByAdminTx(
       tx.object(d.adminCapId),
       tx.object(roundObjectId),
       tx.object(d.houseId),
-      tx.pure.vector('u16', toOnchainOutcomes(correctOutcomes)),
+      tx.pure.vector('u8', Array.from(toOnchainBalls(correctBalls))),
       tx.object.clock(),
     ],
   })

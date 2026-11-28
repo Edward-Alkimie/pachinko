@@ -6,7 +6,7 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
 import { fetchPoolMembers } from '@pachinko/chain'
 import { deploymentName, loadDeployment } from '@pachinko/chain/node'
-import { DEFAULT_CONFIG, initPhysics } from '@pachinko/physics'
+import { LANTERN_FALLS_CONFIG, initPhysics } from '@pachinko/physics'
 import { loadRepoEnv, log, runUntilStopped, testnetClient } from '../onchain'
 import { createVerifier } from './verifier'
 
@@ -23,13 +23,13 @@ async function main() {
   await initPhysics()
 
   const members = await fetchPoolMembers(client, deployment)
-  log(`verifier node on deployment ${name} (${deployment.packageId}, ${DEFAULT_CONFIG.version})`)
+  log(`verifier node on deployment ${name} (${deployment.packageId}, ${LANTERN_FALLS_CONFIG.version})`)
   for (const signer of signers) {
     const address = signer.toSuiAddress()
     log(`  ${address} ${members.includes(address) ? 'in the pool' : 'NOT in the pool: run npm run verifiers:setup'}`)
   }
 
-  const verifier = createVerifier({ client, signers, deployment, config: DEFAULT_CONFIG, log })
+  const verifier = createVerifier({ client, signers, deployment, config: LANTERN_FALLS_CONFIG, log })
   await runUntilStopped([verifier], POLL_MS)
   log('verifier stopped')
 }

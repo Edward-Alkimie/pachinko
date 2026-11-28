@@ -9,7 +9,7 @@
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
 import { deploymentName, loadDeployment } from '@pachinko/chain/node'
-import { DEFAULT_CONFIG, initPhysics } from '@pachinko/physics'
+import { LANTERN_FALLS_CONFIG, initPhysics } from '@pachinko/physics'
 import { loadRepoEnv, log, runUntilStopped, testnetClient } from '../onchain'
 import { createArbiter } from './arbiter'
 import { parseCheat } from './cheat'
@@ -45,10 +45,10 @@ async function main() {
   await initPhysics()
 
   const cheat = parseCheat(process.env.OPERATOR_CHEAT)
-  const operator = createOperator({ client, signer, deployment, config: DEFAULT_CONFIG, cheat, log })
+  const operator = createOperator({ client, signer, deployment, config: LANTERN_FALLS_CONFIG, cheat, log })
   const arbiter =
-    adminCapOwner === address ? createArbiter({ client, signer, deployment, config: DEFAULT_CONFIG, log }) : null
-  log(`operator ${address} on deployment ${name} (${deployment.packageId}, ${DEFAULT_CONFIG.version})`)
+    adminCapOwner === address ? createArbiter({ client, signer, deployment, config: LANTERN_FALLS_CONFIG, log }) : null
+  log(`operator ${address} on deployment ${name} (${deployment.packageId}, ${LANTERN_FALLS_CONFIG.version})`)
   log(
     arbiter
       ? 'arbiter on: settles challenged rounds the committee leaves undecided'

@@ -18,6 +18,7 @@ module pachinko::verification;
 
 use pachinko::committee::{Self, Dispute, Pool};
 use pachinko::round::{AdminCap, Round};
+use pachinko::scoring::{Self, PayRules};
 use std::bcs;
 use std::hash;
 use std::string::String;
@@ -33,7 +34,6 @@ use sui::sui::SUI;
 
 const EInvalidHouseConfig: u64 = 0;
 const EWrongBallCount: u64 = 1;
-const EInvalidOutcome: u64 = 2;
 const EHashMismatch: u64 = 3;
 const EWrongBond: u64 = 4;
 const EWrongHouse: u64 = 5;
@@ -45,14 +45,12 @@ const EWrongOperator: u64 = 10;
 
 // === Constants ===
 
-/// On-chain outcome for a ball that never landed (`-1` in physics; same bytes as i16 BE).
-const OUTCOME_NONE: u16 = 0xFFFF;
-/// Domain tag of the result hash (docs/SPEC.md §3).
-const RESULT_TAG: vector<u8> = b"PACHINKO-RESULT-V1";
-/// Multipliers are in basis points: 10_000 = 1×.
+/// Domain tag of the result hash (docs/SPEC.md §8.4, physics `hashRoundResultV2`).
+const RESULT_TAG: vector<u8> = b"PACHINKO-RESULT-V2";
+/// Wins are in basis points of one ball's stake: 10_000 = 1×.
 const BPS: u128 = 10_000;
-/// 100×. Keeps `bet × Σ multipliers` far inside u128.
-const MAX_MULTIPLIER_BPS: u64 = 1_000_000;
+/// Ball ids and counts fit the result hash's u32 ball count.
+const MAX_BALLS: u64 = 10_000;
 /// Seed length in bytes (docs/SPEC.md §2).
 const SEED_BYTES: u16 = 32;
 /// Share of a forfeited operator bond paid to whoever sends the refund (the rest goes to the player).
@@ -63,12 +61,12 @@ const REFUND_TIP_PERCENT: u64 = 10;
 /// Lets its holder submit round results.
 public struct OperatorCap has key, store { id: UID }
 
-/// Shared house: treasury that pays winnings, the payout table, and verification settings.
+/// Shared house: treasury that pays winnings, the Lantern Falls pay table, and verification settings.
 public struct House has key {
     id: UID,
     treasury: Balance<SUI>,
-    /// Payout per pocket in basis points; its length is the number of pockets.
-    multipliers_bps: vector<u64>,
+    /// Pay table and storm settings (`scoring`); its storm pocket values give the number of pockets.
+    rules: PayRules,
     balls_per_round: u64,
     operator_bond: u64,
     challenger_bond: u64,
@@ -99,7 +97,8 @@ public struct DisputeKey() has copy, drop, store;
 public struct Submission has store {
     house: ID,
     operator: address,
-    outcomes: vector<u16>,
+    /// One 7-byte record per ball (`scoring`), the bytes the result hash covers.
+    balls: vector<u8>,
     result_hash: vector<u8>,
     /// Challenges are accepted while `now < deadline_ms`; finalize from `deadline_ms` on.
     deadline_ms: u64,
@@ -132,7 +131,7 @@ public struct ResultSubmitted has copy, drop {
     round: ID,
     round_id: u64,
     operator: address,
-    outcomes: vector<u16>,
+    balls: vector<u8>,
     result_hash: vector<u8>,
     bond: u64,
     deadline_ms: u64,
@@ -187,10 +186,11 @@ public fun issue_operator_cap(_: &AdminCap, recipient: address, ctx: &mut TxCont
     transfer::public_transfer(OperatorCap { id: object::new(ctx) }, recipient);
 }
 
-/// Creates and shares an empty `House`. Fund it with `fund_house` before rounds finalize.
+/// Creates and shares an empty `House` paying `rules` (built with `scoring::new_rules` in the
+/// same transaction). Fund it with `fund_house` before rounds finalize.
 public fun create_house(
     _: &AdminCap,
-    multipliers_bps: vector<u64>,
+    rules: PayRules,
     balls_per_round: u64,
     operator_bond: u64,
     challenger_bond: u64,
@@ -199,16 +199,14 @@ public fun create_house(
     vote_window_ms: u64,
     ctx: &mut TxContext,
 ) {
-    assert!(!multipliers_bps.is_empty(), EInvalidHouseConfig);
-    assert!(multipliers_bps.all!(|m| *m <= MAX_MULTIPLIER_BPS), EInvalidHouseConfig);
-    assert!(balls_per_round > 0, EInvalidHouseConfig);
+    assert!(balls_per_round > 0 && balls_per_round <= MAX_BALLS, EInvalidHouseConfig);
     assert!(operator_bond > 0 && challenger_bond > 0 && verifier_stake > 0, EInvalidHouseConfig);
     assert!(challenge_window_ms > 0 && vote_window_ms > 0, EInvalidHouseConfig);
 
     transfer::share_object(House {
         id: object::new(ctx),
         treasury: balance::zero(),
-        multipliers_bps,
+        rules,
         balls_per_round,
         operator_bond,
         challenger_bond,
@@ -273,22 +271,22 @@ entry fun take_round(
     df::add(round.uid_mut(), TakeKey(), Take { house: object::id(house), operator: ctx.sender(), bond: bond.into_balance() });
 }
 
-/// Posts the round's outcomes and their hash and starts the challenge window
+/// Posts the round's ball records and their hash and starts the challenge window
 /// (SEEDED → SUBMITTED). The bond locked by `take_round` now backs the result. Only the operator
-/// that took the round, for the same house, may submit. Aborts unless `result_hash` is the SPEC
-/// hash of `outcomes` for this round's seed, id and config version.
+/// that took the round, for the same house, may submit. Aborts unless every record is valid and
+/// `result_hash` is the RESULT-V2 hash of `balls` for this round's seed, id and config version.
 public fun submit_result(
     _: &OperatorCap,
     round: &mut Round,
     house: &House,
-    outcomes: vector<u16>,
+    balls: vector<u8>,
     result_hash: vector<u8>,
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
     round.mark_submitted();
-    assert_valid_outcomes(house, &outcomes);
-    assert!(round_result_hash(round, &outcomes) == result_hash, EHashMismatch);
+    assert_valid_balls(house, &balls);
+    assert!(round_result_hash(round, &balls) == result_hash, EHashMismatch);
     let Take { house: taken_for, operator, bond } = df::remove(round.uid_mut(), TakeKey());
     assert!(taken_for == object::id(house), EWrongHouse);
     assert!(operator == ctx.sender(), EWrongOperator);
@@ -298,7 +296,7 @@ public fun submit_result(
         round: object::id(round),
         round_id: round.round_id(),
         operator: ctx.sender(),
-        outcomes,
+        balls,
         result_hash,
         bond: bond.value(),
         deadline_ms,
@@ -306,7 +304,7 @@ public fun submit_result(
     df::add(round.uid_mut(), SubmissionKey(), Submission {
         house: object::id(house),
         operator: ctx.sender(),
-        outcomes,
+        balls,
         result_hash,
         deadline_ms,
         operator_bond: bond,
@@ -388,23 +386,23 @@ entry fun select_committee(
     });
 }
 
-/// A drawn verifier posts the outcomes it computed by re-running the round. The second vote with
-/// the same hash settles the round (CHALLENGED → FINALIZED, see `resolve`).
+/// A drawn verifier posts the ball records it computed by re-running the round. The second vote
+/// with the same hash settles the round (CHALLENGED → FINALIZED, see `resolve`).
 public fun vote(
     round: &mut Round,
     house: &mut House,
-    outcomes: vector<u16>,
+    balls: vector<u8>,
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
-    assert_valid_outcomes(house, &outcomes);
-    let result_hash = round_result_hash(round, &outcomes);
+    assert_valid_balls(house, &balls);
+    let result_hash = round_result_hash(round, &balls);
     event::emit(Voted { round: object::id(round), round_id: round.round_id(), voter: ctx.sender(), result_hash });
     let decided = dispute_mut(round).record_vote(ctx.sender(), result_hash, clock.timestamp_ms());
-    if (decided) resolve(round, house, outcomes, true, ctx);
+    if (decided) resolve(round, house, balls, true, ctx);
 }
 
-/// After an unchallenged window: pays the player from the submitted outcomes and returns
+/// After an unchallenged window: pays the player from the submitted ball records and returns
 /// the operator bond (SUBMITTED → FINALIZED).
 public fun finalize(round: &mut Round, house: &mut House, clock: &Clock, ctx: &mut TxContext) {
     let bet = round.finalize_unchallenged();
@@ -419,20 +417,20 @@ public fun finalize(round: &mut Round, house: &mut House, clock: &Clock, ctx: &m
 // === Arbitration ===
 
 /// Fallback arbiter: once the vote deadline has passed without a decision, the admin posts the
-/// correct outcomes (CHALLENGED → FINALIZED). See `resolve` for the verdict rule.
+/// correct ball records (CHALLENGED → FINALIZED). See `resolve` for the verdict rule.
 public fun resolve_by_admin(
     _: &AdminCap,
     round: &mut Round,
     house: &mut House,
-    correct_outcomes: vector<u16>,
+    correct_balls: vector<u8>,
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
     dispute_mut(round).assert_voting_closed(clock.timestamp_ms());
-    resolve(round, house, correct_outcomes, false, ctx);
+    resolve(round, house, correct_balls, false, ctx);
 }
 
-/// Settles a dispute from `correct_outcomes`: the operator was honest exactly when their hash
+/// Settles a dispute from `correct_balls`: the operator was honest exactly when their hash
 /// equals the correct one. The stored result becomes the correct one and the player is paid
 /// from it. Bonds: by the committee, the winner gets its own bond + half the loser's and the
 /// majority voters split the other half; by the admin fallback, the winner gets both.
@@ -440,13 +438,13 @@ public fun resolve_by_admin(
 fun resolve(
     round: &mut Round,
     house: &mut House,
-    correct_outcomes: vector<u16>,
+    correct_balls: vector<u8>,
     by_committee: bool,
     ctx: &mut TxContext,
 ) {
     let bet = round.finalize_disputed();
-    assert_valid_outcomes(house, &correct_outcomes);
-    let correct_hash = round_result_hash(round, &correct_outcomes);
+    assert_valid_balls(house, &correct_balls);
+    let correct_hash = round_result_hash(round, &correct_balls);
     let round_ref = object::id(round);
     let round_id = round.round_id();
 
@@ -460,7 +458,7 @@ fun resolve(
     let half = loser_bond.value() / 2;
     let voter_reward = if (by_committee) loser_bond.split(half) else balance::zero();
     award.join(loser_bond);
-    submission.outcomes = correct_outcomes;
+    submission.balls = correct_balls;
     submission.result_hash = correct_hash;
 
     let award_value = award.value();
@@ -486,7 +484,7 @@ fun resolve(
 /// Pays the player from the stored result and emits `Finalized`.
 fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxContext) {
     let submission: &Submission = df::borrow(round.uid(), SubmissionKey());
-    let payout = pay_out(house, bet, &submission.outcomes, round.player(), ctx);
+    let payout = pay_out(house, bet, &submission.balls, round.player(), ctx);
     event::emit(Finalized {
         round: object::id(round),
         round_id: round.round_id(),
@@ -496,23 +494,21 @@ fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxCont
     });
 }
 
-/// Placeholder payout rule (open decision in docs/CONTRACTS.md §6–7): each ball stakes
-/// `bet / ball_count` and wins `stake × multipliers_bps[pocket] / 10_000`; a ball that never
-/// landed pays 0. Summed in u128 and divided once, so per-ball rounding loses nothing.
+/// Lantern Falls payout (docs/SPEC.md §8.4): each ball stakes `bet / ball_count` and wins the
+/// `scoring::total_bps` the round's records earn under the House rules. Summed in u128 and
+/// divided once (rounded down), so per-ball rounding loses nothing; equals physics `payoutFor`.
 /// The bet joins the treasury and the payout is paid from it. Returns the payout.
 fun pay_out(
     house: &mut House,
     bet: Balance<SUI>,
-    outcomes: &vector<u16>,
+    balls: &vector<u8>,
     player: address,
     ctx: &mut TxContext,
 ): u64 {
-    let mut total_bps: u128 = 0;
-    outcomes.do_ref!(|o| {
-        if (*o != OUTCOME_NONE) total_bps = total_bps + (house.multipliers_bps[*o as u64] as u128);
-    });
-    let ball_count = outcomes.length() as u128;
-    let payout = ((bet.value() as u128) * total_bps / (ball_count * BPS)) as u64;
+    let ball_count = house.balls_per_round;
+    let records = scoring::parse_balls(balls, ball_count, house.rules.pockets());
+    let total_bps = scoring::total_bps(&house.rules, &records);
+    let payout = ((bet.value() as u128) * total_bps / ((ball_count as u128) * BPS)) as u64;
 
     house.treasury.join(bet);
     assert!(house.treasury.value() >= payout, EHouseInsolvent);
@@ -524,14 +520,14 @@ fun pay_out(
 
 // === Result hash ===
 
-/// SHA-256 of a round result in the docs/SPEC.md §3 byte layout (equals `hashRoundResult`
-/// in physics): "PACHINKO-RESULT-V1" ‖ u16 len(version) ‖ version ‖ seed ‖ u64 round_id
-/// ‖ u32 ball_count ‖ i16 outcome × ball_count, all big-endian.
+/// SHA-256 of a round result in the RESULT-V2 byte layout (docs/SPEC.md §8.4; equals
+/// `hashRoundResultV2` in physics): "PACHINKO-RESULT-V2" ‖ u16 len(version) ‖ version ‖ seed
+/// ‖ u64 round_id ‖ u32 ball_count ‖ the 7-byte ball records, all big-endian.
 public fun result_hash(
     config_version: &String,
     seed: &vector<u8>,
     round_id: u64,
-    outcomes: &vector<u16>,
+    balls: &vector<u8>,
 ): vector<u8> {
     let version = config_version.as_bytes();
     let mut bytes = RESULT_TAG;
@@ -539,14 +535,14 @@ public fun result_hash(
     bytes.append(*version);
     bytes.append(*seed);
     append_be(&mut bytes, round_id);
-    append_be(&mut bytes, outcomes.length() as u32);
-    outcomes.do_ref!(|o| append_be(&mut bytes, *o));
+    append_be(&mut bytes, (balls.length() / scoring::bytes_per_ball()) as u32);
+    bytes.append(*balls);
     hash::sha2_256(bytes)
 }
 
-/// `result_hash` for `outcomes` on this round's seed, id and config version.
-fun round_result_hash(round: &Round, outcomes: &vector<u16>): vector<u8> {
-    result_hash(round.config_version(), round.seed(), round.round_id(), outcomes)
+/// `result_hash` for `balls` on this round's seed, id and config version.
+fun round_result_hash(round: &Round, balls: &vector<u8>): vector<u8> {
+    result_hash(round.config_version(), round.seed(), round.round_id(), balls)
 }
 
 /// Appends a fixed-width unsigned integer big-endian (BCS writes it little-endian).
@@ -578,11 +574,10 @@ public fun dispute(round: &Round): &Dispute {
 
 // === Helpers ===
 
-/// One outcome per ball, each a pocket id or `OUTCOME_NONE`.
-fun assert_valid_outcomes(house: &House, outcomes: &vector<u16>) {
-    assert!(outcomes.length() == house.balls_per_round, EWrongBallCount);
-    let pockets = house.multipliers_bps.length();
-    assert!(outcomes.all!(|o| *o == OUTCOME_NONE || (*o as u64) < pockets), EInvalidOutcome);
+/// One valid 7-byte record per ball (`scoring::parse_balls` checks every field).
+fun assert_valid_balls(house: &House, balls: &vector<u8>) {
+    assert!(balls.length() == house.balls_per_round * scoring::bytes_per_ball(), EWrongBallCount);
+    let _ = scoring::parse_balls(balls, house.balls_per_round, house.rules.pockets());
 }
 
 /// The open dispute of a challenged round.

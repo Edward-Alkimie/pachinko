@@ -14,11 +14,12 @@ import {
   fundHouseTx,
   joinPoolTx,
   readEvent,
+  payRulesSettings,
   setUpHouseTx,
   type Deployment,
   type HouseSettings,
 } from '@pachinko/chain'
-import { DEFAULT_CONFIG } from '@pachinko/physics'
+import { LANTERN_FALLS_CONFIG, payRulesFor } from '@pachinko/physics'
 import type { ScriptEnv } from './env'
 import { buildPackage, createdObjectId, execute, publishedPackageId, type Sui } from './sui'
 
@@ -29,14 +30,13 @@ export interface OpenRound {
   readonly roundId: bigint
 }
 
-/** House settings from `.env`, for this machine's physics config. */
+/** House settings: the Lantern Falls pay table (physics `payRulesFor`, fixed jackpot) + bonds and windows from `.env`. */
 function houseSettings(env: ScriptEnv): HouseSettings {
-  if (env.multipliersBps.length !== DEFAULT_CONFIG.pockets.length) {
-    throw new Error(`PACHINKO_MULTIPLIERS_BPS needs ${DEFAULT_CONFIG.pockets.length} values`)
-  }
+  const rules = payRulesFor(LANTERN_FALLS_CONFIG)
+  if (rules.jackpot.mode !== 'fixed') throw new Error('on-chain rounds need a fixed jackpot')
   return {
-    multipliersBps: env.multipliersBps.map(String),
-    ballsPerRound: String(DEFAULT_CONFIG.timing.ballsPerRound),
+    rules: payRulesSettings({ ...rules, jackpot: rules.jackpot }),
+    ballsPerRound: String(LANTERN_FALLS_CONFIG.timing.ballsPerRound),
     operatorBondMist: String(env.operatorBondMist),
     challengerBondMist: String(env.challengerBondMist),
     challengeWindowMs: String(env.challengeWindowMs),
@@ -77,8 +77,8 @@ export async function deploy(sui: Sui, env: ScriptEnv): Promise<Deployment> {
 export async function createRound(sui: Sui, env: ScriptEnv, d: Deployment): Promise<OpenRound> {
   const executed = await execute(sui, 'create round', createRoundTx(d, env.betMist))
   const created = readEvent(executed, eventType(d.packageId, 'RoundCreated'), RoundCreated)
-  if (created.config_version !== DEFAULT_CONFIG.version) {
-    throw new Error(`round uses ${created.config_version}, local physics is ${DEFAULT_CONFIG.version}`)
+  if (created.config_version !== LANTERN_FALLS_CONFIG.version) {
+    throw new Error(`round uses ${created.config_version}, local physics is ${LANTERN_FALLS_CONFIG.version}`)
   }
   return { objectId: created.round, roundId: BigInt(created.round_id) }
 }

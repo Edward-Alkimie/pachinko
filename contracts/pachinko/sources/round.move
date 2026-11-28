@@ -43,8 +43,9 @@ const EZeroTakeWindow: u64 = 8;
 
 /// Seed length in bytes (docs/SPEC.md §2).
 const SEED_BYTES: u16 = 32;
-/// Physics config version for new rounds until the admin changes it (`physics/src/config.ts`).
-const INITIAL_CONFIG_VERSION: vector<u8> = b"pachinko-v0.1.0";
+/// Physics config version for new rounds until the admin changes it (Lantern Falls,
+/// `LANTERN_FALLS_CONFIG` in physics/src/v2/configV2.ts).
+const INITIAL_CONFIG_VERSION: vector<u8> = b"pachinko-v0.2.0";
 /// Time the operator has after the seed to submit a result, until the admin changes it: 2 minutes.
 const INITIAL_SUBMIT_WINDOW_MS: u64 = 120_000;
 /// Time an operator has after the bet to take the round, until the admin changes it: 2 minutes.

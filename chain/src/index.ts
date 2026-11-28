@@ -5,8 +5,10 @@ export {
   TESTNET_EXPLORER_TX,
   TESTNET_GRPC_URL,
   parseDeployment,
+  payRulesOf,
+  payRulesSettings,
 } from './deployment'
-export type { Deployment, HouseSettings } from './deployment'
+export type { Deployment, HousePayRules, HouseSettings, PayRulesSettings } from './deployment'
 export {
   Challenged,
   CommitteeSelected,
@@ -44,7 +46,8 @@ export {
   parseSubmission,
 } from './objects'
 export type { DisputeView, RoundView, SubmissionView } from './objects'
-export { ONCHAIN_OUTCOME_NONE, fromOnchainOutcomes, toOnchainOutcomes } from './outcomes'
+export { BYTES_PER_BALL, fromOnchainBalls, toOnchainBalls } from './balls'
+export type { OnchainBall } from './balls'
 export {
   challengeTx,
   createRoundTx,

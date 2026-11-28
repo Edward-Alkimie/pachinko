@@ -3,7 +3,7 @@
  * `Challenged` events and, for any still CHALLENGED once the committee's vote deadline has passed,
  * re-runs the physics and settles it with `resolve_by_admin`. The contract compares the true hash
  * with the submitted one: the dishonest side loses its bond, and the player is paid from the true
- * outcomes. Rounds the committee settles in time are simply dropped. Needs the AdminCap key.
+ * ball records. Rounds the committee settles in time are simply dropped. Needs the AdminCap key.
  */
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import type { Signer } from '@mysten/sui/cryptography'
@@ -20,7 +20,7 @@ import {
   signAndExecute,
   type Deployment,
 } from '@pachinko/chain'
-import { runRound, type MachineConfig } from '@pachinko/physics'
+import { runRoundV2, type MachineConfigV2 } from '@pachinko/physics'
 import { arbiterAction } from './nextAction'
 import { RETRY_AFTER_MS } from './operator'
 import { createRoundFeed } from './roundFeed'
@@ -29,7 +29,7 @@ export interface ArbiterDeps {
   readonly client: ClientWithCoreApi
   readonly signer: Signer
   readonly deployment: Deployment
-  readonly config: MachineConfig
+  readonly config: MachineConfigV2
   readonly log: (line: string) => void
 }
 
@@ -58,8 +58,8 @@ export function createArbiter({ client, signer, deployment, config, log }: Arbit
       return
     }
     if (!round.seed) throw new Error(`round ${round.roundId} is CHALLENGED but has no seed`)
-    const { outcomes } = runRound(round.seed, round.roundId, config)
-    const executed = await signAndExecute(client, signer, resolveByAdminTx(deployment, objectId, outcomes))
+    const { balls } = runRoundV2(round.seed, round.roundId, config)
+    const executed = await signAndExecute(client, signer, resolveByAdminTx(deployment, objectId, balls))
     const resolved = readEvent(executed, eventType(deployment.packageId, 'Resolved'), Resolved)
     rounds.delete(objectId)
     const verdict = resolved.operator_honest ? 'operator honest' : 'operator forged'

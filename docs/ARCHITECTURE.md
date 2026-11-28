@@ -158,7 +158,7 @@ POST /api/results/     ──────▶ store client outcomes ────�
 ```
 
 Server outcome wins on any mismatch. Contract: `docs/SPEC.md` §6.
-Same check offline: `npm run replay -- <seed> [roundId]` prints the outcomes and hash.
+Same check offline: `npm run replay -- <seed> [roundId] [--physics v2]` prints the outcomes and hash (with that version's engine, `replayRound`).
 
 ---
 
@@ -169,19 +169,19 @@ caller (deploy.ts once; then Flow G)          contracts/pachinko (Move)         
 ────────────────────────────────────          ─────────────────────────         ───────────
 deploy:testnet → chain/src/deployments/<PACHINKO_DEPLOYMENT>.json
   publish (tx.publish)               ──────▶ init: AdminCap, shared Game
-  setUpHouse                         ──────▶ issue_operator_cap, create_house; fund_house
+  setUpHouse                         ──────▶ issue_operator_cap, scoring::new_rules + create_house; fund_house
 a round (player + operator, Flow G)
 createRound(bet coin, Clock)         ──────▶ round::create_round      → BET_LOCKED    RoundCreated (round_id, config_version)
 takeRound(bond)  (operator)          ──────▶ verification::take_round(Random, Clock) → SEEDED RoundTaken, SeedDrawn (seed, submit_deadline_ms)
-runRound(seed, round_id)  (physics/, off-chain)
-submitResult(outcomes, hash)         ──────▶ verification::submit_result → SUBMITTED  ResultSubmitted (deadline_ms)
-                                              └─ result_hash = sha2_256(SPEC §3 bytes) must match
+runRoundV2(seed, round_id)  (physics/, off-chain)
+submitResult(balls, hash)            ──────▶ verification::submit_result → SUBMITTED  ResultSubmitted (balls, deadline_ms)
+                                              └─ every record valid (scoring::parse_balls); result_hash = sha2_256(RESULT-V2 bytes) must match
 wait until deadline_ms
-finalize                             ──────▶ verification::finalize → pay_out → FINALIZED   Finalized (payout)
+finalize                             ──────▶ verification::finalize → pay_out (scoring::total_bps) → FINALIZED   Finalized (payout)
 ```
 
 Dispute path (Move tests; live in Flow G with `OPERATOR_CHEAT`): `challenge` before `deadline_ms` → CHALLENGED →
-`resolve_by_admin(correct outcomes)` → loser's bond to winner → FINALIZED. Details: `docs/CONTRACTS.md`.
+`resolve_by_admin(correct balls)` → loser's bond to winner → FINALIZED. Details: `docs/CONTRACTS.md`.
 
 ## 4c. Flow G: connected round ✅ (browser wallet → operator → payout)
 
@@ -189,15 +189,15 @@ Dispute path (Move tests; live in Flow G with `OPERATOR_CHEAT`): `challenge` bef
 player (OnchainPanel or bet:testnet)            Sui testnet                     physics-service operator (npm run operator)
 createRoundTx → sign ──────────────────────▶ create_round → BET_LOCKED ─────▶ tick: listEvents(RoundCreated) → new round
                                                                                nextAction(fetchRound) = take → takeRoundTx (bond)
-fetchRound every 2 s: status / seed  ◀─────── SEEDED ◀─────────────────────────  nextAction = submit → runRound(seed) → submitResultTx
+fetchRound every 2 s: status / seed  ◀─────── SEEDED ◀─────────────────────────  nextAction = submit → runRoundV2(seed) → submitResultTx
 replay hash vs fetchSubmission hash           SUBMITTED (window) ◀──────────── nextAction = wait until deadline + 3 s
   └─ challengeTx (player decides) ─────────▶ CHALLENGED ─────────────────────▶ committee votes; after the vote deadline: arbiter fallback → resolveByAdminTx
 findFinalized + findResolved → net  ◀──────── FINALIZED ◀───────────────────── nextAction = finalize → finalizeTx
 ```
 
-In the browser, `useOnchainRound` passes the seed to the normal `useRound.start(seed, round_id)`, so an on-chain
-round plays on the same board as a local one. `start` resolves with the result only once playback ends, and
-`stageOf` holds every chain result back until then, so the panel never shows the outcome before the balls land.
+In the browser, `useOnchainRound` passes the seed to App's `playOnchain`: the round plays on Lantern Falls to watch
+(a 100-ball round takes ~3.5 min, longer than the challenge window), and the page's checker (a Web Worker,
+`replayRound`) returns its hash in a few seconds. `stageOf` holds every chain result back until that check is done.
 Then the panel compares the replay hash with the submitted one (`replayCheck`) and shows **Challenge** while the
 window is open. Once the round is final, `settledCheck` turns that check into what paid out
 (overturned / upheld after a challenge; unchallenged / paid without one), so a resolved mismatch no longer shows as an open ✗.
@@ -209,14 +209,14 @@ The operator keeps no state of its own: it reads each round's status before ever
 picks up where it stopped. Challenged rounds are left to the committee (and the arbiter fallback).
 
 **Committee** (`npm run verifier`, keys in `VERIFIER_PRIVATE_KEYS`): `listEvents(Challenged)` → no committee yet →
-`selectCommitteeTx` (draws 3 with `sui::random`) → each drawn key: `runRound(seed)` → `voteTx(outcomes)`; the
+`selectCommitteeTx` (draws 3 with `sui::random`) → each drawn key: `runRoundV2(seed)` → `voteTx(balls)`; the
 second matching vote settles the round on-chain (`Resolved.by_committee = true`). That transaction removes the
 `Dispute` object, so the browser reads the final votes back with `findCommitteeVotes` and keeps them on screen.
 
 **Arbiter** (fallback; same process, when the key also holds the `AdminCap`): `listEvents(Challenged)` → wait
-for the dispute's vote deadline (+ 3 s) → round still CHALLENGED (the committee did not decide) → `runRound(seed)`
-→ `resolveByAdminTx(true outcomes)`. The contract compares hashes, gives both bonds to the honest side and pays
-the player from the true outcomes. Operator and arbiter take turns in one
+for the dispute's vote deadline (+ 3 s) → round still CHALLENGED (the committee did not decide) → `runRoundV2(seed)`
+→ `resolveByAdminTx(true balls)`. The contract compares hashes, gives both bonds to the honest side and pays
+the player from the true records. Operator and arbiter take turns in one
 loop, one transaction at a time, so they never compete for the key's gas coin.
 
 ---
@@ -299,21 +299,25 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 | `encodeRoundResultV2` / `hashRoundResultV2` / `FLAG_BLESSED` / `FLAG_JUMPED` / `NEVER_LANDED` | v2/hashV2.ts | {version, seed, roundId, balls} → bytes / SHA-256 hex | runRoundV2, (later) contract v2 | ✅ |
 | `createScorer` | v2/score.ts | PayRules → `Scorer`: `land(ballId, record)` → that ball's `BallScore` + patterns; running state, total, storms, jackpots | scoreRound, (next) arcade | ✅ |
 | `scoreRound` / `payRulesFor` / `payoutFor` / `BPS` / `JACKPOT_X_PROVISIONAL` | v2/score.ts | (RoundResultV2, PayRules) → `RoundScore` (per-ball base / bonus / pattern bps in landing order, patterns hit, storms, jackpots); Godot settings → integer bps rules (jackpot fixed or pool); bet × Σ bps / (balls × 10 000) rounded down | stats:v2, (next) 3D HUD, contract v2 | ✅ |
+| `engineFor` / `replayRound` | replay.ts | physics version → engine (`v1` / `v2` / null); (seed, roundId, version) → `Replay` with that version's engine (hash, end tick, one `ReplayBall` per ball, v2 `ReplayScore`); unknown version throws. Released versions are never edited: new physics = new version + engine + golden round | Verify (frontend), replay CLI, /verify | ✅ |
+| `diffBalls` | replay.ts | (replay pockets, claimed pockets) → `BallDiff[]`: each ball that differs, missing / extra balls included | Verify per-ball differences | ✅ |
+| `diffRecords` | replay.ts | (replay balls, claimed v2 `BallRecord`s) → `RecordDiff[]`: each ball where pocket, bonus, flags or landing tick differs (a lost ball matches whatever its tick encoding), missing balls included | Verify per-ball differences (on-chain v2 rounds) | ✅ |
+| `selfTest` / `GOLDEN_ROUNDS` | replay.ts | re-runs one golden round per version → ok / expected / got / ms: does this machine (browser) compute what every other one does | Verify "Check this browser's physics", physics tests | ✅ |
 | `afterLanding` / `CALM` | v2/storm.ts | (storm state, pocket, rules) → next state (lanterns, storm, landings left) | runRoundV2, (next) scoreRound | ✅ |
 
 ### `frontend/`
 
 | Function / component | File | Does | Status |
 |---|---|---|---|
-| `LanternFalls` | lantern/LanternFalls.tsx | **Play tab**: the Lantern Falls machine (3D view, loaded lazily) + `LanternHud` + `LanternBanner`, driven by `useLanternFalls`; kept mounted on the Verify tab but paused | ✅ |
-| `useLanternFalls` | lantern/useLanternFalls.ts | real-time loop (120 Hz, ×4 in test mode / fast-forward, ≤ 48 ticks per frame): arcade (`createArcade`) or "Watch a 100-ball round" (`createRoundRunnerV2` + `createScorer`, random seed, provisional on-chain pay table); Godot keys (Space, ↑/↓, R, T, H) while active; sounds; `read()` → latest `FrameV2` + lanterns for the view; panel refresh on change or every 100 ms | ✅ |
+| `LanternFalls` | lantern/LanternFalls.tsx | **Play tab**: the Lantern Falls machine (3D view, loaded lazily) + `LanternHud` + `LanternBanner`, driven by `useLanternFalls`; kept mounted on the Verify tab but paused; `watch` (`WatchRequest`, new key = start) plays a given v2 round, `onRoundEnd` reports its hash (or null if left) with the key as tag | ✅ |
+| `useLanternFalls` | lantern/useLanternFalls.ts | real-time loop (120 Hz, ×4 in test mode / fast-forward, ≤ 48 ticks per frame): arcade (`createArcade`) or "Watch a 100-ball round" (`createRoundRunnerV2` + `createScorer`, random seed or `watchSeed(seed, round, tag)`, provisional on-chain pay table; `onRoundEnd` → `RoundEnd`); Godot keys (Space, ↑/↓, R, T, H) while active; sounds; `read()` → latest `FrameV2` + lanterns for the view; panel refresh on change or every 100 ms | ✅ |
 | `createArcade` / `winCredits` / `ARCADE_RULES` | lantern/arcade.ts | Godot economy on physics v2: 200 credits, bet 1–10 per marble, ≤ 12 in play, jackpot pool 500 + ceil(10 % of each bet), auto-fire every 66 ticks, test mode (free), calm / storm / patterns via the scorer (pool jackpot), Godot's banners and messages; `step()` → landings with credits won | ✅ |
 | `LanternFallsView` (default) | lantern/LanternFallsView.tsx | three.js renderer: `buildMachineScene(LANTERN_SCENE)`, ACES tone mapping, bloom (UnrealBloomPass), orbit camera (C resets), marbles (instanced, gold calm / teal storm) + trails, rain + storm light; per frame applies the physics frame (gear / windmill / arm angles) and `lookAt` (dragon jaw, fire, head sway; updraft, orb; rune and portal spin; pocket floors and labels OUT / values; lanterns; sky, ambient, lightning); honours reduced motion | ✅ |
 | `buildMachineScene` / `geometryFor` / `materialFor` / `toMatrix4` / `LIGHTING` | lantern/buildScene.ts | Godot export → three.js node tree (`byPath`, particle emitters, Label3D text planes); Godot torus / prism converted; one material per mesh; Godot light energy × `LIGHTING` (tuned by eye) | ✅ |
 | `lookAt` / `lightningAt` / `MARBLE_COLORS` / `STORM_SKY` / `CAMERA` | lantern/look.ts | (tick, storm, lanterns) → what the machine shows (main.gd `_process`, `update_pockets`), on the physics' own tick schedules; lightning deterministic per tick | ✅ |
 | `createEmitter` | lantern/particles.ts | CPU particle emitter like Godot's GPUParticles3D (amount, lifetime, cone spread, velocity, box) for fire, updraft, sparkles, rain, trails | ✅ |
 | `LanternHud` / `LanternBanner` | lantern/LanternHud.tsx | the Godot panel (credits, bet, jackpot, tower lanterns, calm / storm, rune row, messages, landing stats; minimizable) with buttons for every key; round panel for "Watch a round" (launched / landed, storms, patterns, win × bet, result hash) | ✅ |
-| `App` | App.tsx | Play / Verify views (both stay mounted; `#verify/<round>` opens Verify). Play: **LanternFalls** on top, then AuthPanel, OnchainPanel. The v1 board shows only in Verify or while an on-chain round plays. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
+| `App` | App.tsx | Play / Verify views (both stay mounted; `#verify/<round>` opens Verify). Play: **LanternFalls** on top, then AuthPanel, OnchainPanel. The v1 board shows only in Verify or while an on-chain round plays. Verify: VerifyPanel + "Advanced: replay any seed" (`ReplayAnySeed`, `PhysicsSelfTest`, on both tabs). `watchRound(seed, round, version)` picks the machine by `engineFor`: v1 → the board (useRound), v2 → Lantern Falls (`WatchRequest`; the machine also shows in Verify while it plays one). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
 | `PachinkoCanvas` | game/PachinkoCanvas.tsx | **v1 board, shown only in Verify or while an on-chain round plays (until plan step 4b)**: canvas (DPR), static board cached offscreen, then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
 | `drawBoard` / `boardPixelSize` | game/drawBoard.ts | paints the static board: red lacquer frame, ivory face with wave pattern, brass pins, tier-coloured pockets labelled 小/中/大 + multiplier | ✅ |
 | `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top (chrome shading) | ✅ |
@@ -324,7 +328,7 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 | `tickAt` / `frameIndexAt` / `tallyAt` / `countOutcomes` | game/playback.ts | real time → tick → frame to show; pocket counts so far; final counts per pocket + never landed (operator's claim) | ✅ |
 | `useRound` | hooks/useRound.ts | start(seed, roundId): runRound, then rAF playback; status idle → simulating → playing → done / error; resolves with the `RoundResult` when playback ends (null if cut short) | ✅ |
 | `ResultPanel` | components/ResultPanel.tsx | **Board result**: status, landed count, tally bars, never-landed row, round, seed and board hash (Copy); once the balls are down, the operator's claimed counts in an Operator column (differences red, summary line) | ✅ |
-| `SeedInput` | components/SeedInput.tsx | replay form; validates with `checkSeed` / `checkRoundId` (lib/validation.ts) | ✅ |
+| `SeedInput` | components/SeedInput.tsx | replay form: seed, round, **Physics** (Lantern Falls v2 / Classic board v1); validates with `checkSeed` / `checkRoundId` (lib/validation.ts) | ✅ |
 | `BOARD_COLORS` | game/theme.ts | colours | ✅ |
 | `API_URL` | services/api.ts | backend base URL: `<base>api` (Vite proxy) unless `VITE_API_URL` | ✅ |
 | `fetchMe` / `login` / `register` / `logout` | services/auth.ts | accounts API calls; CSRF header; `ApiError` | ✅ |
@@ -334,13 +338,16 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 | `OnchainPanel` | components/OnchainPanel.tsx | on-chain play: wallet, **Play on-chain (0.01 SUI)**, `RoundSteps`, status by `stageOf`, the check worded against the board (`settledCheck`), `ResultHashes`, `ReplayCommand`, **Challenge** with a seconds-left countdown, the committee and its votes, **refund my bet** after a missed submit deadline, round / bet / challenge / refund links, verdict, "Your wallet this round" net table; passes the operator's outcomes to App (`onClaim`); off with a reason when no deployment is set | ✅ |
 | `RoundSteps` / `roundSteps` | components/RoundSteps.tsx, onchain/roundSteps.ts | stage → Bet · Seed · Balls · Operator · Window/Committee · Paid (or Refunded), each done / current / todo | ✅ |
 | `ResultHashes` | components/ResultHashes.tsx | OnchainPanel: Board hash (once the balls land), Operator submitted (as soon as it is on-chain) and Paid on (once final), the last two marked ✓/✗ against the board | ✅ |
-| `CopyValue` / `ReplayCommand` | components/CopyValue.tsx | long value shown shortened (full on hover) + Copy of the full value; the copyable `npm run replay -- <seed> <round>` line (Verify page, OnchainPanel) | ✅ |
+| `CopyValue` / `ReplayCommand` | components/CopyValue.tsx | long value shown shortened (full on hover) + Copy of the full value; the copyable `npm run replay -- <seed> <round> [--physics <version>]` line (Verify page, OnchainPanel) | ✅ |
+| `Checker` / `defaultChecker` / `createChecker` / `inlineChecker` / `handleRequest` | replay/checker.ts, replay/replay.worker.ts | the page's physics check off the main thread: one module Web Worker answers `replay(seed, round, version)` (`replayRound`) and `selfTest()`, replies matched by id; a crashed worker fails its pending requests and is replaced; inline where Workers don't exist (tests) | ✅ |
+| `ReplayAnySeed` | components/ReplayAnySeed.tsx | "replay any seed": SeedInput → `onWatch` (board or Lantern Falls by version) + the checked result at once (hash, landed, v2 win / storms / patterns) | ✅ |
+| `PhysicsSelfTest` | components/PhysicsSelfTest.tsx | **Check this browser's physics**: `selfTest()` in the worker → ✓/✗ per version (golden rounds); a mismatch says not to trust this browser's checks | ✅ |
 | `WalletPanel` | components/WalletPanel.tsx | "Connect <wallet>" per Sui wallet (dApp Kit `useWallets`), or address (explorer link) + Copy + Disconnect | ✅ |
 | `useOnchainRound` / `phaseFor` | hooks/useOnchainRound.ts | play(): wallet signs `createRoundTx` → poll `fetchRound` (failed reads retried; keeps `submitDeadlineMs`) → `onSeed` once the seed is on-chain (replay playing → done / interrupted) → `fetchSubmission` (deadline, hash) → `fetchDispute` while challenged → `findFinalized` + `findResolved` (payout, verdict), and `findCommitteeVotes` if it was challenged (the settled votes stay shown); `challenge()` / `refund()` sign `challengeTx` / `refundUnsubmittedTx`; `replayAgain()`; phases idle → signing → waitingSeed → waitingResult → verifying → challenged → final / refunded / error | ✅ |
 | `stageOf` / `replayCheck` / `canRefund` / `committeeVotes` | hooks/useOnchainRound.ts | (pure) what the panel shows: `playing` while the board animates, else the chain phase; replay vs submitted → match / mismatch / unavailable; refund allowed (seeded, past the submit deadline); each drawn verifier's vote vs the replay → waiting / agrees / disagrees | ✅ |
 | `settlement` | onchain/settlement.ts | (pure) finished round → the wallet's lines (bet, challenge bond, payout, bond award; or bet + refund) and net | ✅ |
-| `VerifyPanel` | components/VerifyPanel.tsx | Verify page: round number → what the chain records (round / player / bet / seed, Operator submitted / Payout used hashes with **Copy**, challenger, committee votes, verdict, payout or refund) and the round plays on the board by itself; when the balls land, that replay's hash is the check (This page's replay row, ✓/✗ marks, summary verdict). A board busy with another round (not a Verify replay) waits for **Replay on the board**; `ReplayCommand` for a check that doesn't trust the page | ✅ |
-| `useVerifyRound` | hooks/useVerifyRound.ts | verify(n): `findRoundByNumber` → `fetchRound` + `fetchRoundHistory`; replayOnBoard(): `playOnBoard(seed, round_id)` (App's `useRound.start`) resolves with the replay hash once the balls land → `replayHash` (replay none → playing → done / interrupted); `ownReplayPlaying` | ✅ |
+| `VerifyPanel` | components/VerifyPanel.tsx | Verify page: round number → what the chain records (round / player / bet / seed, Operator submitted / Paid on hashes with **Copy**, challenger, committee votes, verdict, payout or refund). The check runs by itself: the page's checker re-runs the seed with the round's physics version in a Web Worker (seconds) → This page's check row, ✓/✗ marks, verdict, and **Balls**: each ball where the submitted result differs (`diffBalls`). Watching is optional: **Watch it on the board** (v1) / **on Lantern Falls** (v2); a watch that lands differently from the check is flagged. `ReplayCommand` (with `--physics` for v2) for a check that doesn't trust the page | ✅ |
+| `useVerifyRound` | hooks/useVerifyRound.ts | verify(n): `findRoundByNumber` → `fetchRound` + `fetchRoundHistory` → check: `checker.replay(seed, round_id, configVersion)` → `Check` (none / checking / done {replay, diff, ms} / error); watchOnBoard(): `watchRound(seed, round_id, version)` (App) → `BoardWatch` (none → playing → done {hash} / interrupted); `ownWatchPlaying` | ✅ |
 | `verdictOf` / `paidHash` / `parseRoute` / `routeHash` | onchain/verify.ts | (pure) round status + history + replay → verified / caught / upheld / unchallenged (wrong result, nobody challenged) / paidMismatch (wrong even after a challenge) / refunded / inProgress; the `#verify/<round>` route | ✅ |
 | `ONCHAIN` / `selectDeployment` | onchain/deployment.ts | `VITE_PACHINKO_DEPLOYMENT` → that `chain/src/deployments/*.json` (Vite glob), or off + reason | ✅ |
 | `getDAppKit` | onchain/dappKit.ts | dApp Kit instance for testnet (gRPC client, Slush web wallet), created on first use | ✅ |
@@ -349,20 +356,21 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 
 | Function | File | Does | Status |
 |---|---|---|---|
-| `createApp` | src/app.ts | HTTP: `GET /health`, `POST /verify` (400 / 409 / 413 checks, 16 KiB body limit) | ✅ |
+| `createApp` | src/app.ts | HTTP: `GET /health`, `POST /verify` (v1 `outcomes`, or Lantern Falls `balls` when configVersion is `pachinko-v0.2.0`; 400 / 409 / 413 checks, 16 KiB body limit) | ✅ |
+| `parseVerifyV2Request` / `verifyRoundV2` | src/verifyV2.ts | Lantern Falls body (seed, roundId, 100 ball records, every field checked) → `runRoundV2` on the server → `{ ok, mismatches: [{ballId, client, server}], serverBalls, resultHash }` | ✅ |
 | `parseVerifyRequest` | src/verify.ts | untrusted body → `VerifyRequest` (seed, roundId, configVersion, 100 outcomes) or error | ✅ |
 | `verifyRound` | src/verify.ts | re-run `runRound` on the server → `{ ok, mismatches, serverOutcomes, resultHash }` | ✅ |
 | `compareOutcomes` | src/verify.ts | (server, client) → balls that differ `{ballId, client, server}` | ✅ |
 | `parseSeedHex` / `parseRoundId` | src/parse.ts | shared input checks (seed hex, u64 round id) → `Parsed<T>` | ✅ |
-| `parseReplayArgs` / `replayReport` | src/replay.ts | replay CLI: args → report (end tick, hash, pocket tally, outcomes) | ✅ |
-| replay CLI | src/cli.ts | `npm run replay -- <seed> [roundId]` | ✅ |
+| `parseReplayArgs` / `replayReport` | src/replay.ts | replay CLI: args (`--physics <version / v1 / v2>`, default the on-chain v1) → report with that version's engine (`replayRound`): end tick, hash, pocket tally, outcomes; v2 adds lost balls, win × bet, storms, patterns, jackpots | ✅ |
+| replay CLI | src/cli.ts | `npm run replay -- <seed> [roundId] [--physics <version / v1 / v2>]` | ✅ |
 | `PORT` | src/config.ts | port from `PHYSICS_SERVICE_PORT` (validated) | ✅ |
 | `nextAction` | src/operator/nextAction.ts | on-chain `RoundView` (+ deadline) → `drawSeed` / `submit` / `wait` / `finalize` / `drop` (pure) | ✅ |
 | `arbiterAction` | src/operator/nextAction.ts | on-chain `RoundView` + vote deadline → `wait` (until deadline + 3 s) / `resolve` (still CHALLENGED, same physics version) / `drop` (pure) | ✅ |
 | `createRoundFeed` → `next` | src/operator/roundFeed.ts | object ids of rounds in new events of one type (oldest-first cursor) | ✅ |
 | `createOperator` → `tick` | src/operator/operator.ts | poll `RoundCreated` events, advance each round one tx at a time, retry failures after 30 s | ✅ |
-| `createArbiter` → `tick` | src/operator/arbiter.ts | poll `Challenged` events; after the vote deadline, re-run any round still CHALLENGED and `resolve_by_admin` with the true outcomes; retry failures after 30 s | ✅ |
-| `parseCheat` / `forgeOutcomes` | src/operator/cheat.ts | demo only: `OPERATOR_CHEAT=shortchange` → every ball reported as never landed; the operator submits them with a matching hash | ✅ |
+| `createArbiter` → `tick` | src/operator/arbiter.ts | poll `Challenged` events; after the vote deadline, re-run any round still CHALLENGED and `resolve_by_admin` with the true ball records; retry failures after 30 s | ✅ |
+| `parseCheat` / `forgeBalls` | src/operator/cheat.ts | demo only: `OPERATOR_CHEAT=shortchange` → every ball reported as lost (valid records that pay nothing); the operator submits them with a matching hash | ✅ |
 | operator CLI | src/operator/main.ts | `npm run operator`: checks the key owns the `OperatorCap` (and runs the fallback arbiter if it also owns the `AdminCap`), polls every 2 s (Flow G) | ✅ |
 | `verifierAction` | src/verifier/nextVote.ts | on-chain `RoundView` + `DisputeView` + own address → `select` (no committee yet) / `vote` (drawn, not voted) / `done` (pure) | ✅ |
 | `createVerifier` → `tick` | src/verifier/verifier.ts | poll `Challenged` events; draw the committee once; every drawn key re-runs the round and votes; retry failures after 30 s | ✅ |
@@ -394,17 +402,18 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `refund_unsubmitted` | verification | taken, no result by `submit_deadline_ms`: bet + 90 % of the operator bond to the player, 10 % to the sender (SEEDED → REFUNDED); emits `Refunded`, `BondForfeited` (H1 fix) | Kevin | ✅ |
 | `set_config_version` / `set_submit_window` | round | admin: physics version / submit window for new rounds | Kevin | ✅ |
 | `mark_submitted` / `mark_challenged` / `finalize_unchallenged` / `finalize_disputed` | round | `public(package)` status transitions used by `verification` | Kevin | ✅ |
-| `issue_operator_cap` / `create_house` / `fund_house` / `withdraw_house` | verification | admin setup: operator, payout table, bonds, window, treasury | Kiana | ✅ |
-| `submit_result` | verification | operator posts outcomes + hash (checked with `result_hash`), locks bond, starts window (→ SUBMITTED) | Kiana | ✅ |
+| `issue_operator_cap` / `create_house` / `fund_house` / `withdraw_house` | verification | admin setup: operator, Lantern Falls pay table (`scoring::PayRules`), bonds, window, treasury | Kiana | ✅ |
+| `submit_result` | verification | the taker posts the 7-byte ball records + hash (records checked by `scoring::parse_balls`, hash by `result_hash`), starts window (→ SUBMITTED) | Kiana | ✅ |
 | `challenge` | verification | anyone locks a bond before `deadline_ms` (→ CHALLENGED), opens the `Dispute` | Kiana | ✅ |
 | `join_pool` / `leave_pool` | verification → committee | verifiers stake into / leave the `House` pool | Kiana | ✅ |
 | `select_committee` (entry, `Random`) | verification → `committee::draw` | draws 3 verifiers (not operator, challenger, player), separate tx after the challenge | Kiana | ✅ |
-| `vote` | verification → `committee::record_vote` | drawn verifier posts outcomes; the 2nd matching hash settles via `resolve` | Kiana | ✅ |
+| `vote` | verification → `committee::record_vote` | drawn verifier posts ball records; the 2nd matching hash settles via `resolve` | Kiana | ✅ |
 | `finalize` | verification | after the window: `pay_out`, operator bond back (→ FINALIZED) | Kiana | ✅ |
-| `resolve_by_admin` | verification | fallback after the vote deadline: admin posts correct outcomes → `resolve` | Kiana | ✅ |
+| `resolve_by_admin` | verification | fallback after the vote deadline: admin posts the correct ball records → `resolve` | Kiana | ✅ |
 | `resolve` → `committee::settle` | verification, committee | hash compare decides; bonds (committee: winner + half the loser's; fallback: winner takes both); rewards and slashes the drawn verifiers; `pay_out` (→ FINALIZED) | Kiana | ✅ |
-| `pay_out` | verification | placeholder payout rule (one function) | Kiana | ✅ |
-| `result_hash` | verification | SPEC §3 bytes → `sha2_256` (same as `hashRoundResult`) | Kiana | ✅ |
+| `pay_out` | verification → `scoring::total_bps` | bet × total bps / (balls × 10 000), paid from the treasury | Kiana | ✅ |
+| `result_hash` | verification | RESULT-V2 bytes (SPEC §8.4) → `sha2_256` (same as `hashRoundResultV2`) | Kiana | ✅ |
+| `new_rules` / `parse_balls` / `landing_order` / `total_bps` | scoring | Lantern Falls pay table (checked); 7-byte records → `Ball`s (every field checked); landed balls by (tick, ball id); SPEC §8.4 scoring (= `createScorer`: calm HOARD, storm pockets, blessed ×2, bonus, patterns, fixed jackpot, storm countdown) | Kevin | ✅ |
 | `submitted_hash` / `treasury_value` / `pool` / `dispute` | verification | reads: stored result hash, house balance, verifier pool, open dispute | Kiana | ✅ |
 
 ### `chain/` (`@pachinko/chain`, shared Sui code)
@@ -416,7 +425,8 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `createRoundTx` / `takeRoundTx` / `refundUnsubmittedTx` / `reclaimUntakenTx` / `submitResultTx` / `challengeTx` / `selectCommitteeTx` / `voteTx` / `resolveByAdminTx` / `finalizeTx` / `joinPoolTx` / `leavePoolTx` / `setUpHouseTx` / `fundHouseTx` | transactions.ts | deployment + args → unsigned `Transaction` | scripts, operator, frontend | ✅ |
 | `fetchRound` / `parseRound` / `fetchSubmission` / `parseSubmission` / `fetchDispute` / `parseDispute` / `fetchPoolMembers` / `parsePoolMembers` / `RoundStatus` | objects.ts | object id → `RoundView` / `SubmissionView` / `DisputeView`; House → pool members (BCS) | operator, arbiter, verifier, frontend | ✅ |
 | event layouts + `eventType` | events.ts | BCS event schemas (round, verification, committee), `0xpkg::module::Name` | scripts, operator, frontend | ✅ |
-| `toOnchainOutcomes` / `fromOnchainOutcomes` | outcomes.ts | `-1` ↔ `0xFFFF` | transactions, objects | ✅ |
+| `toOnchainBalls` / `fromOnchainBalls` / `BYTES_PER_BALL` | balls.ts | physics `BallRecord`s ↔ the 7-byte records the contract takes and stores (the RESULT-V2 bytes) | transactions, objects, operator, Verify | ✅ |
+| `payRulesOf` / `payRulesSettings` | deployment.ts | deployment `house.rules` (decimal strings) ↔ physics `PayRules` numbers | deploy script, frontend | ✅ |
 | `signAndExecute` / `readEvent` | execute.ts | keypair + tx → executed tx (throws on abort, waits for indexing); decode one event | scripts, operator | ✅ |
 | `findFinalized` / `findResolved` | events.ts | round object id → its `Finalized` event (payout) / `Resolved` event (verdict, bond award), or `null` (ascending scan) | scripts, frontend | ✅ |
 | `findCommitteeVotes` | events.ts | round object id → its committee + votes (`DisputeView`) from `CommitteeSelected` + `Voted` events, or `null`; for settled rounds, whose `Dispute` object is gone | OnchainPanel (final) | ✅ |

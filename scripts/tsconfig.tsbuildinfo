@@ -1,0 +1,1 @@
+{"root":["./src/bet.ts","./src/deploy.ts","./src/env.ts","./src/statsV2.test.ts","./src/statsV2.ts","./src/steps.ts","./src/sui.ts","./src/verifiersSetup.ts","./src/godot/exportLayout.ts","./src/godot/extractLayout.ts","./src/godot/extractScene.ts","./src/godot/gdscript.ts","./src/godot/godot.test.ts","./src/godot/tscn.ts"],"version":"5.8.3"}

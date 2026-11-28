@@ -1,6 +1,6 @@
-import { OUTCOME_NONE } from '@pachinko/physics'
+import { NEVER_LANDED } from '@pachinko/physics'
 import { describe, expect, it } from 'vitest'
-import { forgeOutcomes, parseCheat } from '../src/operator/cheat'
+import { forgeBalls, parseCheat } from '../src/operator/cheat'
 
 describe('operator cheat mode', () => {
   it('is honest when OPERATOR_CHEAT is unset or blank', () => {
@@ -12,12 +12,12 @@ describe('operator cheat mode', () => {
     expect(() => parseCheat('jackpot')).toThrow(/shortchange/)
   })
 
-  it('shortchange reports every ball as never landed', () => {
-    expect(forgeOutcomes(parseCheat('shortchange')!, [0, 3, 6, -1])).toEqual([
-      OUTCOME_NONE,
-      OUTCOME_NONE,
-      OUTCOME_NONE,
-      OUTCOME_NONE,
-    ])
+  it('shortchange reports every ball as lost (a valid record that pays nothing)', () => {
+    const honest = [
+      { pocket: 3, bonus: 5, flags: 1, landedTick: 100 },
+      { pocket: -1, bonus: 0, flags: 0, landedTick: NEVER_LANDED },
+    ]
+    const lost = { pocket: -1, bonus: 0, flags: 0, landedTick: NEVER_LANDED }
+    expect(forgeBalls(parseCheat('shortchange')!, honest)).toEqual([lost, lost])
   })
 })

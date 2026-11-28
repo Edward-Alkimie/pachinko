@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_CONFIG, LANTERN_FALLS_CONFIG } from '@pachinko/physics'
 import { SeedInput } from './SeedInput'
 
 afterEach(cleanup)
@@ -16,8 +17,16 @@ describe('SeedInput', () => {
     const onReplay = vi.fn()
     render(<SeedInput onReplay={onReplay} />)
     fill(' 0x' + 'AB'.repeat(32) + ' ', '42')
-    expect(onReplay).toHaveBeenCalledWith('ab'.repeat(32), 42n)
+    expect(onReplay).toHaveBeenCalledWith('ab'.repeat(32), 42n, LANTERN_FALLS_CONFIG.version)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('replays with the physics chosen: Lantern Falls by default, or the classic on-chain board', () => {
+    const onReplay = vi.fn()
+    render(<SeedInput onReplay={onReplay} />)
+    fireEvent.change(screen.getByLabelText('Physics'), { target: { value: DEFAULT_CONFIG.version } })
+    fill('ab'.repeat(32))
+    expect(onReplay).toHaveBeenCalledWith('ab'.repeat(32), 1n, DEFAULT_CONFIG.version)
   })
 
   it('shows an error and does not replay for a bad seed', () => {

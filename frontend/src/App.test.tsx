@@ -10,7 +10,12 @@ import App from './App'
 // The Lantern Falls machine (3D view + live arcade loop) is tested in lantern/*.test.tsx; here it is a
 // stub that shows whether it is active (jsdom has no WebGL, and its loop would only slow these tests).
 vi.mock('./lantern/LanternFalls', () => ({
-  LanternFalls: ({ active }: { active: boolean }) => <div data-testid="lantern-falls">{active ? 'active' : 'paused'}</div>,
+  LanternFalls: ({ active, watch }: { active: boolean; watch: { seedHex: string; roundId: bigint } | null }) => (
+    <div data-testid="lantern-falls">
+      {active ? 'active' : 'paused'}
+      {watch && ` · watching ${watch.seedHex.slice(0, 8)} #${watch.roundId}`}
+    </div>
+  ),
 }))
 
 /** jsdom has no canvas; count draw calls on a stand-in context instead. */
@@ -81,6 +86,7 @@ describe('App', () => {
     const seed = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
     fireEvent.change(screen.getByLabelText('Seed'), { target: { value: seed } })
     fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText('Physics'), { target: { value: 'pachinko-v0.1.0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
     await waitFor(() => expect(screen.getByText('All balls are down.')).toBeTruthy(), {
       timeout: 30_000,
@@ -90,5 +96,21 @@ describe('App', () => {
     expect(values[0].getAttribute('title')).toBe(seed)
     // docs/SPEC.md §3 golden fixture
     expect(values[1].getAttribute('title')).toBe('06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151')
+  }, 60_000)
+
+  it('plays a Lantern Falls seed on the machine, even from the Verify view, and checks it at once', async () => {
+    stubCanvas()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    expect(screen.getByTestId('lantern-falls').closest('[hidden]')).not.toBeNull()
+    const seed = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
+    fireEvent.change(screen.getByLabelText('Seed'), { target: { value: seed } })
+    fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
+    expect(screen.getByTestId('lantern-falls').textContent).toBe('active · watching 00010203 #1')
+    expect(screen.getByTestId('lantern-falls').closest('[hidden]')).toBeNull()
+    // The instant check (inline here: jsdom has no Worker) gives the v2 golden hash.
+    const hash = await screen.findByText('26585731…df9c', {}, { timeout: 30_000 })
+    expect(hash.getAttribute('title')).toBe('26585731fdf7e945958d410c05e4b5e189bb4426ae1912703c67dd1fc640df9c')
   }, 60_000)
 })

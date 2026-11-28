@@ -18,7 +18,7 @@ import {
   type RoundView,
 } from '@pachinko/chain'
 import { loadDeployment } from '@pachinko/chain/node'
-import { DEFAULT_CONFIG, initPhysics, runRound } from '@pachinko/physics'
+import { LANTERN_FALLS_CONFIG, initPhysics, runRoundV2 } from '@pachinko/physics'
 import { toHex } from '@mysten/sui/utils'
 import { loadEnv } from './env'
 import { challenge, createRound } from './steps'
@@ -30,7 +30,7 @@ const STATUS_NAME = ['BET_LOCKED', 'SEEDED', 'SUBMITTED', 'CHALLENGED', 'FINALIZ
 /** Replays the round and compares with the submitted hash; challenges on a mismatch. */
 async function checkResult(sui: Sui, deployment: Deployment, round: RoundView) {
   if (!round.seed) throw new Error(`round ${round.roundId} is SUBMITTED but has no seed`)
-  const replayHash = runRound(round.seed, round.roundId, DEFAULT_CONFIG).resultHash
+  const replayHash = runRoundV2(round.seed, round.roundId, LANTERN_FALLS_CONFIG).resultHash
   const submission = await fetchSubmission(sui.client, deployment, round.objectId)
   const submittedHash = toHex(submission.resultHash)
   console.log(`  replay hash      ${replayHash}`)

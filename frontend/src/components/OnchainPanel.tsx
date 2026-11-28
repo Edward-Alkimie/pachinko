@@ -45,7 +45,7 @@ const STAGE_TEXT: Record<OnchainStage, string> = {
   idle: 'Bet, and the round plays on the board. The operator then reports the result, and you check it against the board.',
   signing: 'Confirm the bet in your wallet…',
   waitingSeed: 'Bet locked. Waiting for the operator to take the round (it locks a bond, then Sui draws the seed)…',
-  playing: 'Seed drawn on-chain. Your round is playing on the board…',
+  playing: 'Seed drawn on-chain. Checking your round in the browser (it plays on Lantern Falls)…',
   waitingResult: 'Waiting for the operator to report the result…',
   verifying: 'The operator reported its result. Anyone may challenge it until the window closes.',
   challenged: 'Challenged. A committee of 3 staked verifiers re-runs the seed and votes.',
@@ -103,10 +103,10 @@ function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: s
   const dAppKit = getDAppKit()
   const account = useCurrentAccount({ dAppKit })
   const { state, play, challenge, refund, replayAgain } = useOnchainRound(deployment, dAppKit, onSeed)
-  const { seedHex, roundId, submittedOutcomes } = state
+  const { seedHex, roundId, submittedBalls } = state
   useEffect(() => {
-    if (seedHex && roundId !== null && submittedOutcomes) onClaim(seedHex, roundId, submittedOutcomes)
-  }, [seedHex, roundId, submittedOutcomes, onClaim])
+    if (seedHex && roundId !== null && submittedBalls) onClaim(seedHex, roundId, submittedBalls.map((b) => b.pocket))
+  }, [seedHex, roundId, submittedBalls, onClaim])
   const stage = stageOf(state)
   const busy = !IDLE.includes(stage)
   // Chain results stay hidden while the board is playing (stage 'playing').

@@ -61,7 +61,7 @@ export type ArbiterAction =
 
 /**
  * Arbiter (holds the AdminCap), the fallback for a committee that did not decide: once the vote
- * deadline has passed on a round still CHALLENGED, re-run its physics and pass the true outcomes
+ * deadline has passed on a round still CHALLENGED, re-run its physics and pass the true ball records
  * to `resolve_by_admin`; the contract compares hashes and picks the winner.
  *
  * @param voteDeadlineMs the dispute's vote deadline (only needed when CHALLENGED)

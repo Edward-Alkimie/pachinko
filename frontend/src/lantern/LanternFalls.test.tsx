@@ -79,6 +79,21 @@ describe('LanternFalls (Play tab machine)', () => {
     expect(screen.getByText('Credits: 200')).toBeTruthy()
   }, 60_000)
 
+  it('plays a requested round (Verify / replay any seed) and reports leaving it early', async () => {
+    const seedHex = '0001020304050607'.repeat(4)
+    const onRoundEnd = vi.fn()
+    render(<LanternFalls active watch={{ seedHex, roundId: 7n, key: 1 }} onRoundEnd={onRoundEnd} />)
+    await screen.findByText('Credits: 200', {}, { timeout: 30_000 }).catch(() => {})
+    await advance(1)
+    expect(await screen.findByText('Round #7', {}, { timeout: 30_000 })).toBeTruthy()
+    expect(screen.getByTitle(seedHex)).toBeTruthy()
+    await advance(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Back to arcade' }))
+    await advance(1)
+    expect(onRoundEnd).toHaveBeenCalledWith({ seedHex, roundId: 7n, resultHash: null, tag: 1 })
+    expect(screen.getByText('Credits: 200')).toBeTruthy()
+  }, 60_000)
+
   it('ignores keys and stands still while the tab is not active', async () => {
     const { rerender } = render(<LanternFalls active />)
     await screen.findByText('Credits: 200', {}, { timeout: 30_000 })
@@ -116,6 +131,7 @@ function hudGame(overrides: Partial<LanternGame> = {}) {
     toggleTest: vi.fn(),
     clearStats: vi.fn(),
     watchRound: vi.fn(),
+    watchSeed: vi.fn(),
     backToArcade: vi.fn(),
     toggleFast: vi.fn(),
   }

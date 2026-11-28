@@ -1,20 +1,33 @@
 {
   "network": "testnet",
-  "packageId": "0xaea5bf79410a0dbd2c0d0af5bf611d11e2f4469b46f659ac5c7c89cdab305c58",
-  "gameId": "0x7f81fad0fa0253c1aa2fa096c03d6c912a147c5a4870f7eb3c68e0101bc74386",
-  "houseId": "0x5f602fdb33e18641055e28b23434b6bdea62e2b931a75b18645ccd5cdff6710b",
-  "adminCapId": "0x7afb0754fd373a630fdd291224e73741307e3f3c8763cd2db3c0ca679342d76e",
-  "operatorCapId": "0xbd238bf521e19eccdb4387129a47658d3e78f7b48c683a875b012123828637bb",
+  "packageId": "0xb0679a32eaffe32685205d780a195f740d31d7d13f201c5af155015324c6f48e",
+  "gameId": "0xfae794ebbf715723537c2e3ce2b9f88d216e006f8ead8775189eb687747623ac",
+  "houseId": "0x900067e4daf75ea47562b38adc2c4b10a3ccb629858c5c2cc84deac7fa9659b5",
+  "adminCapId": "0xcb61a705f44e5bdfd86c5383e55c3481a6111ace9607a488470008d3f4c3a6c4",
+  "operatorCapId": "0xc9bfbc358503d8c7491b01f82ac1e2db8a6defad80bfef0ff96c7671a6f738d7",
   "house": {
-    "multipliersBps": [
-      "10000",
-      "10000",
-      "10000",
-      "10000",
-      "10000",
-      "10000",
-      "10000"
-    ],
+    "rules": {
+      "hoardPocket": "3",
+      "hitsForStorm": "4",
+      "stormMarbles": "20",
+      "calmHoardBps": "60000",
+      "stormPocketBps": [
+        "20000",
+        "30000",
+        "50000",
+        "100000",
+        "50000",
+        "30000",
+        "20000"
+      ],
+      "bonusPointBps": "5000",
+      "twinDragonsBps": "100000",
+      "mirrorBps": "100000",
+      "wingsBps": "120000",
+      "staircaseBps": "150000",
+      "fullMoonBps": "200000",
+      "jackpotBps": "5000000"
+    },
     "ballsPerRound": "100",
     "operatorBondMist": "10000000",
     "challengerBondMist": "10000000",

@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as chain from '@pachinko/chain'
 import { RoundCreated, RoundStatus, eventType, type Deployment, type RoundView } from '@pachinko/chain'
-import { DEFAULT_CONFIG } from '@pachinko/physics'
+import { LANTERN_FALLS_CONFIG } from '@pachinko/physics'
 import type { AppDAppKit } from '../onchain/dappKit'
 import {
   BET_MIST,
@@ -35,7 +35,20 @@ const DEPLOYMENT: Deployment = {
   adminCapId: id('04'),
   operatorCapId: id('05'),
   house: {
-    multipliersBps: ['10000'],
+    rules: {
+      hoardPocket: '3',
+      hitsForStorm: '4',
+      stormMarbles: '20',
+      calmHoardBps: '60000',
+      stormPocketBps: ['20000', '30000', '50000', '100000', '50000', '30000', '20000'],
+      bonusPointBps: '5000',
+      twinDragonsBps: '100000',
+      mirrorBps: '100000',
+      wingsBps: '120000',
+      staircaseBps: '150000',
+      fullMoonBps: '200000',
+      jackpotBps: '5000000',
+    },
     ballsPerRound: '100',
     operatorBondMist: '10',
     challengerBondMist: '10',
@@ -49,12 +62,16 @@ const SEED = new Uint8Array(32).fill(7)
 const HONEST_HASH = 'aa'.repeat(32)
 const FORGED_HASH = 'ff'.repeat(32)
 const PLAYER = id('02')
+const BALLS = [
+  { pocket: 3, bonus: 0, flags: 0, landedTick: 100 },
+  { pocket: -1, bonus: 0, flags: 0, landedTick: 0xffffffff },
+]
 
 function submission(hashHex: string): chain.SubmissionView {
   return {
     deadlineMs: Date.now() + 30_000,
     resultHash: new Uint8Array(Buffer.from(hashHex, 'hex')),
-    outcomes: [3, -1],
+    balls: BALLS,
   } as chain.SubmissionView
 }
 
@@ -63,7 +80,7 @@ function view(status: RoundStatus, submitDeadlineMs = 0): RoundView {
     objectId: ROUND,
     roundId: 5n,
     player: '0x2',
-    configVersion: DEFAULT_CONFIG.version,
+    configVersion: LANTERN_FALLS_CONFIG.version,
     seed: status === RoundStatus.BetLocked ? null : SEED,
     betMist: BET_MIST,
     status,
@@ -79,7 +96,7 @@ function fakeDAppKit(): AppDAppKit {
     round_id: 5,
     player: '0x2',
     bet: BET_MIST,
-    config_version: DEFAULT_CONFIG.version,
+    config_version: LANTERN_FALLS_CONFIG.version,
   }).toBytes()
   return {
     signAndExecuteTransaction: vi
@@ -212,7 +229,7 @@ describe('useOnchainRound', () => {
 
     await act(async () => finishPlayback(HONEST_HASH))
     expect(stageOf(result.current.state)).toBe('verifying')
-    expect(result.current.state.submittedOutcomes).toEqual([3, -1])
+    expect(result.current.state.submittedBalls).toEqual(BALLS)
     expect(replayCheck(result.current.state)).toBe('mismatch')
   })
 

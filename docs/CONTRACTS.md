@@ -20,8 +20,8 @@ Shared interface (object fields, events, signatures): `docs/SPEC.md` §7.
 ```
 player            operator (OperatorCap)                           anyone / AdminCap
 ──────            ──────────────────────                           ─────────────────
-create_round ──▶  take_round(bond) ──▶ run runRound(seed) off-chain
-(bet locked)      (bond locked, then     submit_result(outcomes, hash)
+create_round ──▶  take_round(bond) ──▶ run runRoundV2(seed) off-chain
+(bet locked)      (bond locked, then     submit_result(balls, hash)
                    sui::random seed)       └─ sha2_256 checked on-chain
                                       └─ window starts (sui::clock)
                                                 │
@@ -29,7 +29,7 @@ create_round ──▶  take_round(bond) ──▶ run runRound(seed) off-chain
                  no challenge                                   challenge(bond) in window
                  window over                                             │
                        ▼                                                 ▼
-                  finalize ──▶ pay player,                   resolve_by_admin(correct outcomes)
+                  finalize ──▶ pay player,                   resolve_by_admin(correct balls)
                                operator bond back             ├─ hash equal  → operator honest
                                                               ├─ hash differs → operator forged
                                                               └─ loser's bond → winner, pay player
@@ -63,16 +63,17 @@ create_round ──▶  take_round(bond) ──▶ run runRound(seed) off-chain
 | `Game` | round | shared, one per package | `id`, `next_round_id: u64` (starts at 1), `config_version: String`, `submit_window_ms: u64` (starts at 120 000), `take_window_ms: u64` (starts at 120 000) |
 | `Round` | round | shared, one per round | `id`, `round_id: u64`, `player: address`, `config_version: String`, `seed: vector<u8>` (empty until drawn, then 32 bytes), `bet: Balance<SUI>`, `status: u8`, `submit_window_ms: u64` (copied from `Game`), `submit_deadline_ms: u64` (set when taken), `created_ms: u64`, `take_window_ms: u64` (copied from `Game`) |
 | `OperatorCap` | verification | owned (issued by admin) | `id` |
-| `House` | verification | shared (created by admin) | `id`, `treasury: Balance<SUI>`, `multipliers_bps: vector<u64>` (one per pocket), `balls_per_round: u64`, `operator_bond: u64`, `challenger_bond: u64`, `challenge_window_ms: u64`, `vote_window_ms: u64`, `pool: Pool` |
+| `House` | verification | shared (created by admin) | `id`, `treasury: Balance<SUI>`, `rules: scoring::PayRules` (the Lantern Falls pay table), `balls_per_round: u64`, `operator_bond: u64`, `challenger_bond: u64`, `challenge_window_ms: u64`, `vote_window_ms: u64`, `pool: Pool` |
 | `Pool` | committee | inside `House` | `stake: u64`, `members: vector<address>`, `verifiers: Table<address, Verifier { stake, open_duties }>` |
 | `Dispute` | committee | dynamic field on a challenged `Round` (key `DisputeKey`, removed when settled) | `deadline_ms: u64`, `excluded: vector<address>`, `committee: vector<address>`, `votes: vector<Vote { voter, result_hash }>` |
 | `Take` | verification | dynamic field on a taken `Round` (key `TakeKey`) | `house: ID`, `operator: address`, `bond: Balance<SUI>` (moved into the `Submission`, or forfeited) |
-| `Submission` | verification | dynamic field on `Round` (key `SubmissionKey`) | `house: ID`, `operator: address`, `outcomes: vector<u16>`, `result_hash: vector<u8>`, `deadline_ms: u64`, `operator_bond: Balance<SUI>`, `challenger: Option<address>`, `challenger_bond: Balance<SUI>` |
+| `Submission` | verification | dynamic field on `Round` (key `SubmissionKey`) | `house: ID`, `operator: address`, `balls: vector<u8>`, `result_hash: vector<u8>`, `deadline_ms: u64`, `operator_bond: Balance<SUI>`, `challenger: Option<address>`, `challenger_bond: Balance<SUI>` |
 
 - `Submission` stays on the round after finalizing (bonds withdrawn), so the final result can be read on-chain.
-  If a challenge succeeds, it holds the corrected outcomes and hash.
-- On-chain outcomes are `u16`, and `0xFFFF` means "never landed" (`-1` in physics). These are exactly the
-  `i16 BE` bytes in the SPEC, so `sha2_256` on-chain equals `hashRoundResult` off-chain.
+  If a challenge succeeds, it holds the corrected records and hash.
+- On-chain results are the Lantern Falls per-ball records, 7 bytes each (pocket i8, `0xFF` = lost; bonus;
+  flags; landed tick u32 BE). These are exactly the RESULT-V2 bytes in SPEC §8.4, so `sha2_256` on-chain
+  equals `hashRoundResultV2` off-chain, and `scoring::parse_balls` checks every field.
 
 ## 4. Functions
 
@@ -87,28 +88,29 @@ create_round ──▶  take_round(bond) ──▶ run runRound(seed) off-chain
 | Function | Who | From → to |
 |---|---|---|
 | `issue_operator_cap(&AdminCap, recipient, ctx)` | admin | — |
-| `create_house(&AdminCap, multipliers_bps, balls_per_round, operator_bond, challenger_bond, challenge_window_ms, verifier_stake, vote_window_ms, ctx)` | admin | — (shares `House`) |
+| `scoring::new_rules(hoard_pocket, hits_for_storm, storm_marbles, calm_hoard_bps, storm_pocket_bps, bonus_point_bps, twin_dragons_bps, mirror_bps, wings_bps, staircase_bps, full_moon_bps, jackpot_bps): PayRules` | admin (same transaction as `create_house`) | — |
+| `create_house(&AdminCap, rules, balls_per_round, operator_bond, challenger_bond, challenge_window_ms, verifier_stake, vote_window_ms, ctx)` | admin | — (shares `House`) |
 | `join_pool(house, stake, ctx)` / `leave_pool(house, ctx): Coin<SUI>` | verifier | — |
 | `fund_house(house, coin)` / `withdraw_house(&AdminCap, house, amount, ctx): Coin<SUI>` | anyone / admin | — |
-| `submit_result(&OperatorCap, round, house, outcomes, result_hash, bond, clock, ctx)` | operator | SEEDED → SUBMITTED |
+| `submit_result(&OperatorCap, round, house, balls, result_hash, clock, ctx)` | operator (the one that took the round) | SEEDED → SUBMITTED |
 | `challenge(round, house, bond, clock, ctx)` | anyone | SUBMITTED → CHALLENGED (opens the `Dispute`) |
 | `entry select_committee(round, house, r: &Random, clock, ctx)` (non-public) | anyone | CHALLENGED (draws 3 verifiers) |
-| `vote(round, house, outcomes, clock, ctx)` | drawn verifier | CHALLENGED → FINALIZED on the 2nd matching vote |
-| `resolve_by_admin(&AdminCap, round, house, correct_outcomes, clock, ctx)` | admin, after the vote deadline | CHALLENGED → FINALIZED |
+| `vote(round, house, balls, clock, ctx)` | drawn verifier | CHALLENGED → FINALIZED on the 2nd matching vote |
+| `resolve_by_admin(&AdminCap, round, house, correct_balls, clock, ctx)` | admin, after the vote deadline | CHALLENGED → FINALIZED |
 | `finalize(round, house, clock, ctx)` | anyone | SUBMITTED → FINALIZED |
 
-Checks in `submit_result`: `outcomes.length() == balls_per_round`, each outcome `< pockets` or `0xFFFF`,
-bond `== operator_bond`, `result_hash == sha2_256(SPEC layout)`.
+Checks in `submit_result`: `balls.length() == 7 × balls_per_round`, every record valid (`scoring::parse_balls`),
+the taker and House match the take, `result_hash == sha2_256(RESULT-V2 layout)`.
 The window is `[submitted, deadline_ms)`: `challenge` needs `now < deadline_ms`, `finalize` needs `now ≥ deadline_ms`.
 Each function runs the status transition first, so a call in the wrong state aborts with the
 `round` status error; any later check that fails reverts the whole transaction.
 
-Reads: `result_hash(config_version, seed, round_id, outcomes)` (SPEC §3 hash, same bytes as
-`hashRoundResult`), `submitted_hash(round)`, `treasury_value(house)`, `pool(house)`, `dispute(round)`.
+Reads: `result_hash(config_version, seed, round_id, balls)` (SPEC §8.4 hash, same bytes as
+`hashRoundResultV2`), `submitted_hash(round)`, `treasury_value(house)`, `pool(house)`, `dispute(round)`.
 
 **Arbitration.** The committee's `vote` and the admin's `resolve_by_admin` both end in one internal
-`resolve(round, house, correct_outcomes, by_committee)`. The correct outcomes are posted, not a verdict:
-the verdict comes from comparing hashes, so no arbiter can rule "honest" while posting different outcomes.
+`resolve(round, house, correct_balls, by_committee)`. The correct records are posted, not a verdict:
+the verdict comes from comparing hashes, so no arbiter can rule "honest" while posting different records.
 `committee::settle` then pays and slashes the drawn verifiers (§11.3).
 
 ## 5. Events
@@ -117,15 +119,18 @@ One per state change: `RoundCreated`, `SeedDrawn` (+ `submit_deadline_ms`), `Ref
 (a settled dispute also emits `Finalized`), `Finalized`, `CommitteeSelected`, `Voted`, and from `committee`
 (the pool): `VerifierJoined`, `VerifierLeft`, `VerifierSlashed`. Fields: `docs/SPEC.md` §7.
 
-## 6. Payout (placeholder, one function: `verification::pay_out`)
+## 6. Payout (`verification::pay_out` + `scoring::total_bps`)
 
 ```
-payout = bet × Σ multipliers_bps[outcome_i] / (ball_count × 10_000)      (outcome -1 pays 0)
+payout = bet × scoring::total_bps(rules, balls) / (ball_count × 10_000)
 ```
 
-Each ball stakes `bet / ball_count`. The sum is taken in `u128` and divided once at the end, so
-nothing is lost to rounding on every ball. Multipliers are capped at `MAX_MULTIPLIER_BPS` (100×) so
-the `u128` product cannot overflow.
+Each ball stakes `bet / ball_count` and wins what the Lantern Falls rules give it (SPEC §8.4): calm skies
+pay only HOARD, four HOARD landings start a storm in which every pocket pays and patterns add bonuses, three
+HOARD in a row pay the fixed jackpot. `scoring` walks the landed balls in landing order (tick, then ball id;
+it sorts them itself, so the operator cannot choose the order). The sum is taken in `u128` and divided once
+at the end, so nothing is lost to rounding on every ball. Every value is capped at 1000× so the `u128`
+product cannot overflow. The pay values are the Godot ones for now (≈ 492 % return to player).
 
 **Pool (agreed):**
 - A bet stays locked in its `Round` until settlement. Then it joins the house treasury, and the payout is paid from the treasury.
@@ -155,7 +160,7 @@ deterministic, every dispute has one correct answer.
 
 | # | Question | Placeholder now |
 |---|---|---|
-| 1 | Real multipliers / RTP per pocket (Phase 4 odds) | admin-set `multipliers_bps`; pool funding agreed (§6) |
+| 1 | Real-money pay values / RTP with a house edge | the Godot pay table (≈ 492 % RTP) in `House.rules`, set at deploy; tuning is a new House, not a contract change |
 | 2 | Payout cap, and checking that the house can cover a bet when it is placed | none: `finalize` aborts (`EHouseInsolvent`) until the house is funded |
 | 3 | `withdraw_house` can take funds that pending rounds need | admin is trusted for now |
 | 4 | Timeout if the operator never submits, or the arbiter never resolves (Phase 3 fallback) | operator: refund after the round's submit window (§11.4, built; the player pays its gas, and the bonded `take_round` fix is designed but not built). Arbiter never resolving after a failed committee: still waits |

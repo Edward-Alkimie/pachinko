@@ -6,7 +6,7 @@
 import { bcs } from '@mysten/sui/bcs'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import type { Deployment } from './deployment'
-import { fromOnchainOutcomes } from './outcomes'
+import { fromOnchainBalls, type OnchainBall } from './balls'
 
 /** `Round.status` values. */
 export const RoundStatus = {
@@ -36,7 +36,7 @@ const RoundBcs = bcs.struct('Round', {
 const SubmissionBcs = bcs.struct('Submission', {
   house: bcs.Address,
   operator: bcs.Address,
-  outcomes: bcs.vector(bcs.u16()),
+  balls: bcs.vector(bcs.u8()),
   result_hash: bcs.vector(bcs.u8()),
   deadline_ms: bcs.u64(),
   operator_bond: bcs.u64(),
@@ -54,7 +54,20 @@ const DisputeBcs = bcs.struct('Dispute', {
 const HouseBcs = bcs.struct('House', {
   id: bcs.Address,
   treasury: bcs.u64(),
-  multipliers_bps: bcs.vector(bcs.u64()),
+  rules: bcs.struct('PayRules', {
+    hoard_pocket: bcs.u8(),
+    hits_for_storm: bcs.u64(),
+    storm_marbles: bcs.u64(),
+    calm_hoard_bps: bcs.u64(),
+    storm_pocket_bps: bcs.vector(bcs.u64()),
+    bonus_point_bps: bcs.u64(),
+    twin_dragons_bps: bcs.u64(),
+    mirror_bps: bcs.u64(),
+    wings_bps: bcs.u64(),
+    staircase_bps: bcs.u64(),
+    full_moon_bps: bcs.u64(),
+    jackpot_bps: bcs.u64(),
+  }),
   balls_per_round: bcs.u64(),
   operator_bond: bcs.u64(),
   challenger_bond: bcs.u64(),
@@ -84,8 +97,8 @@ export interface RoundView {
 
 export interface SubmissionView {
   readonly operator: string
-  /** Physics encoding (`-1` = never landed). */
-  readonly outcomes: number[]
+  /** One record per ball (physics `BallRecord` shape). */
+  readonly balls: OnchainBall[]
   readonly resultHash: Uint8Array
   readonly deadlineMs: number
   readonly challenger: string | null
@@ -118,7 +131,7 @@ export function parseSubmission(value: Uint8Array): SubmissionView {
   const s = SubmissionBcs.parse(value)
   return {
     operator: s.operator,
-    outcomes: fromOnchainOutcomes(s.outcomes),
+    balls: fromOnchainBalls(s.balls),
     resultHash: Uint8Array.from(s.result_hash),
     deadlineMs: Number(s.deadline_ms),
     challenger: s.challenger ?? null,

@@ -20,7 +20,12 @@ export function selectDeployment(files: Record<string, unknown>, name: string | 
   if (!DEPLOYMENT_NAME.test(name)) return { enabled: false, reason: `Invalid deployment name "${name}".` }
   const file = Object.entries(files).find(([path]) => path.endsWith(`/${name}.json`))
   if (!file) return { enabled: false, reason: `No deployment "${name}" (run npm run deploy:testnet).` }
-  return { enabled: true, name, deployment: parseDeployment(file[1]) }
+  try {
+    return { enabled: true, name, deployment: parseDeployment(file[1]) }
+  } catch (e) {
+    // e.g. a deployment from before the Lantern Falls House: the page still works, off-chain.
+    return { enabled: false, reason: `Deployment "${name}" can't be used: ${e instanceof Error ? e.message : String(e)}` }
+  }
 }
 
 export const ONCHAIN: OnchainSetup = selectDeployment(FILES, import.meta.env.VITE_PACHINKO_DEPLOYMENT)

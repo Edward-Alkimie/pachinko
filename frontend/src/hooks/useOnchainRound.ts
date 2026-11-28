@@ -3,7 +3,8 @@
  *
  *   play() → wallet signs create_round (bet locked)          phase 'signing' → 'waitingSeed'
  *          → operator draws the seed                          phase 'waitingResult'
- *            onSeed(seed, round_id) plays it on the board     replay 'playing' → 'done' (with its hash)
+ *            onSeed(seed, round_id) checks it (App: the page's checker, a few seconds, while the
+ *            round plays on Lantern Falls to watch)            replay 'playing' → 'done' (with its hash)
  *            no result by the round's submit deadline → the player may refund()   phase 'refunded'
  *          → operator submits; challenge window runs           phase 'verifying'
  *            the page compares its replay hash with the submitted one (replayCheck);
@@ -39,8 +40,9 @@ import {
   reclaimUntakenTx,
   refundUnsubmittedTx,
   type Deployment,
+  type OnchainBall,
 } from '@pachinko/chain'
-import { DEFAULT_CONFIG } from '@pachinko/physics'
+import { LANTERN_FALLS_CONFIG } from '@pachinko/physics'
 import type { AppDAppKit } from '../onchain/dappKit'
 
 /** Bet per on-chain round: 0.01 SUI. */
@@ -100,8 +102,8 @@ export interface OnchainState {
   readonly deadlineMs: number | null
   /** Hash the operator submitted. */
   readonly submittedHash: string | null
-  /** The operator's claimed pocket per ball (`-1` = never landed), once submitted. */
-  readonly submittedOutcomes: readonly number[] | null
+  /** The operator's claimed record per ball (Lantern Falls, `OnchainBall`), once submitted. */
+  readonly submittedBalls: readonly OnchainBall[] | null
   /** Hash of the result the payout used (from `Finalized`), once final. */
   readonly paidHash: string | null
   /** When the bet becomes refundable if no result was submitted (`0` until seeded). */
@@ -131,7 +133,7 @@ const INITIAL: OnchainState = {
   replayHash: null,
   deadlineMs: null,
   submittedHash: null,
-  submittedOutcomes: null,
+  submittedBalls: null,
   paidHash: null,
   submitDeadlineMs: 0,
   takeDeadlineMs: 0,
@@ -263,8 +265,8 @@ export function useOnchainRound(
       if (myRun !== runId.current) return { settled: true, seedPlayed }
 
       if (round.seed && !seedPlayed) {
-        if (round.configVersion !== DEFAULT_CONFIG.version) {
-          throw new FatalError(`round uses physics ${round.configVersion}, this page runs ${DEFAULT_CONFIG.version}`)
+        if (round.configVersion !== LANTERN_FALLS_CONFIG.version) {
+          throw new FatalError(`round uses physics ${round.configVersion}, this page plays ${LANTERN_FALLS_CONFIG.version}`)
         }
         playSeed(toHex(round.seed), round.roundId, myRun)
         seedPlayed = true
@@ -286,7 +288,7 @@ export function useOnchainRound(
           phase,
           deadlineMs: submission.deadlineMs,
           submittedHash,
-          submittedOutcomes: submission.outcomes,
+          submittedBalls: submission.balls,
         }))
         return { settled: false, seedPlayed }
       }

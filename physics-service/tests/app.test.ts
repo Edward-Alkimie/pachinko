@@ -3,7 +3,7 @@
  * itself is covered in verify.test.ts.
  */
 import type { AddressInfo } from 'node:net'
-import { DEFAULT_CONFIG, initPhysics, parseSeed, runRound } from '@pachinko/physics'
+import { DEFAULT_CONFIG, GOLDEN_ROUNDS, LANTERN_FALLS_CONFIG, initPhysics, parseSeed, runRound, runRoundV2 } from '@pachinko/physics'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MAX_BODY_BYTES, createApp } from '../src/app'
 
@@ -14,6 +14,7 @@ interface Reply {
   ok?: boolean
   mismatches?: unknown[]
   serverOutcomes?: number[]
+  resultHash?: string
   error?: string
 }
 const json = async (res: Response): Promise<Reply> => (await res.json()) as Reply
@@ -91,6 +92,15 @@ describe('physics-service app', () => {
     expect(res.status).toBe(409)
     expect((await json(res)).error).toMatch(/pachinko-v9\.9\.9/)
   })
+
+  it('POST /verify: a Lantern Falls round with ball records → 200, checked with physics v2', async () => {
+    const golden = GOLDEN_ROUNDS.find((g) => g.version === LANTERN_FALLS_CONFIG.version)!
+    const balls = runRoundV2(parseSeed(golden.seedHex), 1n, LANTERN_FALLS_CONFIG).balls
+    const data = await json(await verify({ seed: golden.seedHex, roundId: '1', configVersion: golden.version, balls }))
+    expect(data).toMatchObject({ ok: true, resultHash: golden.resultHash, mismatches: [] })
+    const bad = await verify({ seed: golden.seedHex, roundId: '1', configVersion: golden.version, balls: balls.slice(1) })
+    expect(bad.status).toBe(400)
+  }, 30_000)
 
   it('POST /verify: body larger than the limit → 413', async () => {
     const res = await verify('x'.repeat(MAX_BODY_BYTES + 1))
