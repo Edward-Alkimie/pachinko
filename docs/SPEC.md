@@ -297,6 +297,9 @@ are dynamic, translation-locked, gravity 0, never sleep, with Godot's mass and i
   `landedTick` u32 (`0xFFFFFFFF` if lost). Landing order = by (`landedTick`, `ballId`).
 - `resultHash = SHA-256("PACHINKO-RESULT-V2" ‖ u16 BE len(version) ‖ version ‖ seed (32) ‖ u64 BE round_id
   ‖ u32 BE ball_count ‖ per ball: pocket i8 ‖ bonus u8 ‖ flags u8 ‖ landedTick u32 BE)`.
+- Scoring is built: `scoreRound(result, payRulesFor(config))` and `payoutFor(bet, totalBps, balls)`
+  (`physics/src/v2/score.ts`). The storm state comes from the same `afterLanding` the physics uses,
+  and a test checks that both see every storm start and end at the same landings.
 - Scoring, per landed ball in landing order (lost balls are skipped and don't count down the storm).
   Wins are in basis points of one ball's stake (10 000 = 1×):
   1. calm: HOARD pays `hoard_payout_x`·10 000, the other pockets 0. Storm: `storm_pocket_values[p]`·`storm_payout`·10 000.
@@ -312,5 +315,9 @@ are dynamic, translation-locked, gravity 0, never sleep, with Godot's mass and i
      Each pattern pays mult·10 000. After the 20th storm landing the storm ends and the lanterns reset.
   - Round payout = `floor(bet × Σ win_bps / (ball_count × 10 000))` (the v1 shape, §7.2).
 - Jackpot: arcade mode keeps Godot's pool (starts at `jackpot_seed`, + ceil(bet·`jackpot_feed`) per
-  marble). On-chain uses a fixed `jackpot_x` instead, set in phase 4 from a payout-rate simulation, with
-  the Move payout rewritten to match.
+  marble): `jackpot: { mode: 'pool' }` reports the hit and pays 0 bps, and the arcade pays its pool.
+  On-chain uses a fixed `jackpot_x` (provisionally **500** × one ball's stake, `JACKPOT_X_PROVISIONAL`),
+  set for real in plan step 4a, with the Move payout rewritten to match.
+- Payout rate with the Godot values unchanged (`npm run stats:v2 -- --seeds 20`): return to player
+  **≈ 492 %**, best round 10.3× the bet, worst 1.27×; 1.8 storms and 0.1 jackpots per round. The Godot
+  table was balanced for free credits, so step 4a must choose real-money multipliers with a house edge.

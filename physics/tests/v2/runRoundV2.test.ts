@@ -5,7 +5,9 @@ import {
   hashRoundResultV2,
   initPhysics,
   parseSeed,
+  payRulesFor,
   runRoundV2,
+  scoreRound,
   type MachineConfigV2,
   type RoundResultV2,
 } from '../../src/index'
@@ -73,10 +75,21 @@ describe('runRoundV2', () => {
   })
 })
 
-describe('golden fixture (SPEC §8.4, provisional until the Godot calibration)', () => {
-  it('seed 00..1f, round 1, full config', () => {
-    const r = runRoundV2(SEED_A, 1n, LANTERN_FALLS_CONFIG)
-    expect(r.endTick).toBe(24109)
-    expect(r.resultHash).toBe('26585731fdf7e945958d410c05e4b5e189bb4426ae1912703c67dd1fc640df9c')
+describe('full 100-ball round', () => {
+  let full: RoundResultV2
+  beforeAll(() => {
+    full = runRoundV2(SEED_A, 1n, LANTERN_FALLS_CONFIG, { recordEvery: 1 })
+  })
+
+  it('golden fixture (SPEC §8.4, provisional until the Godot calibration): seed 00..1f, round 1', () => {
+    expect(full.endTick).toBe(24109)
+    expect(full.resultHash).toBe('26585731fdf7e945958d410c05e4b5e189bb4426ae1912703c67dd1fc640df9c')
+  })
+
+  it('scoring sees the storm start and end at the same landings as the physics', () => {
+    const score = scoreRound(full, payRulesFor(LANTERN_FALLS_CONFIG))
+    expect(score.storms).toBeGreaterThan(0)
+    const stormAt = new Map(full.frames.map((f) => [f.tick, f.storm]))
+    for (const b of score.balls) expect(stormAt.get(full.balls[b.ballId].landedTick)).toBe(b.stormAfter)
   })
 })

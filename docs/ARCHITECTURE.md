@@ -248,7 +248,10 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
  RoundResultV2 { balls: BallRecord[], landingOrder, resultHash (RESULT-V2), frames, losses }
         │                                   npm run stats:v2 -w scripts → pocket shares, losses, round length
         ▼
- ⏳ scoring (step 2)  ·  ⏳ three.js scene (step 3)  ·  ⏳ contract + service (step 4)
+        ▼  scoreRound(result, payRulesFor(config))                            ✅ step 2
+ RoundScore { per-ball base / bonus / pattern bps, patterns, storms, jackpots } → payoutFor(bet, …)
+        ▼
+ ⏳ three.js scene (step 3)  ·  ⏳ contract + service (step 4)
 ```
 
 ---
@@ -288,6 +291,7 @@ numbers; physics v2 (phase 1) and the three.js view (phase 3) both build from th
 | `LANTERN_FALLS_CONFIG` / `validateConfigV2` / `scheduleOn` | v2/configV2.ts | layout + timing + main.gd rule constants (`pachinko-v0.2.0`); checks; tick schedule on/off | runRoundV2, stats:v2 | ✅ |
 | `ballStream` / `encodeStreamMessage` / `EVENT_BALL_STREAM` / `UNITS_PER_BLOCK` | v2/stream.ts | (seed, round, ball) → per-ball unit stream (HMAC blocks of 8 units) | runRoundV2 | ✅ |
 | `encodeRoundResultV2` / `hashRoundResultV2` / `FLAG_BLESSED` / `FLAG_JUMPED` / `NEVER_LANDED` | v2/hashV2.ts | {version, seed, roundId, balls} → bytes / SHA-256 hex | runRoundV2, (later) contract v2 | ✅ |
+| `scoreRound` / `payRulesFor` / `payoutFor` / `BPS` / `JACKPOT_X_PROVISIONAL` | v2/score.ts | (RoundResultV2, PayRules) → `RoundScore` (per-ball base / bonus / pattern bps in landing order, patterns hit, storms, jackpots); Godot settings → integer bps rules (jackpot fixed or pool); bet × Σ bps / (balls × 10 000) rounded down | stats:v2, (next) 3D HUD, contract v2 | ✅ |
 | `afterLanding` / `CALM` | v2/storm.ts | (storm state, pocket, rules) → next state (lanterns, storm, landings left) | runRoundV2, (next) scoreRound | ✅ |
 
 ### `frontend/`
@@ -417,7 +421,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `extractLayout` / `sliceShape` / `surfaceFor` / `readSettings` / `readProject` | src/godot/extractLayout.ts | scene + script + project text → `MachineLayout`: shapes cut through z = 0, surfaces per piece (main.gd `bounce_for`), settings (main.tscn overrides main.gd), Godot defaults | ✅ |
 | `parseScene` / `globalTransforms` / `compose` / `parseLiteral` | src/godot/tscn.ts | `.tscn` text → resources + node tree; world transforms | ✅ |
 | `parseExports` / `parseConsts` | src/godot/gdscript.ts | GDScript → `@export` defaults / literal constants | ✅ |
-| `main` / `runStats` / `summarise` / `statsSeed` | src/statsV2.ts | `npm run stats:v2 -- [--seeds N] [--balls N] [--max-ticks N] [--restitution …] [--friction …]`: runs v2 rounds on fixed seeds → pocket shares, losses by reason, round length, bonuses (tuning against the Godot target) | ✅ |
+| `main` / `runStats` / `summarise` / `statsSeed` | src/statsV2.ts | `npm run stats:v2 -- [--seeds N] [--balls N] [--max-ticks N] [--jackpot-x N] [--restitution …] [--friction …]`: runs v2 rounds on fixed seeds → pocket shares, losses by reason, round length, bonuses, and payouts via `scoreRound` (return to player, best / worst round, storms, patterns and jackpots per round) | ✅ |
 
 ---
 

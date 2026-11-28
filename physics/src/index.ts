@@ -57,6 +57,8 @@ export {
 } from './v2/hashV2'
 export type { BallRecord, RoundResultV2Input } from './v2/hashV2'
 export { CALM, afterLanding } from './v2/storm'
+export { BPS, JACKPOT_X_PROVISIONAL, payRulesFor, payoutFor, scoreRound } from './v2/score'
+export type { BallScore, PatternHit, PatternName, PayRules, RoundScore } from './v2/score'
 export type { StormRules, StormState } from './v2/storm'
 export { EVENT_BALL_STREAM, UNITS_PER_BLOCK, ballStream, encodeStreamMessage } from './v2/stream'
 export type { BallStream } from './v2/stream'
