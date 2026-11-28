@@ -7,6 +7,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
+// The Lantern Falls machine (3D view + live arcade loop) is tested in lantern/*.test.tsx; here it is a
+// stub that shows whether it is active (jsdom has no WebGL, and its loop would only slow these tests).
+vi.mock('./lantern/LanternFalls', () => ({
+  LanternFalls: ({ active }: { active: boolean }) => <div data-testid="lantern-falls">{active ? 'active' : 'paused'}</div>,
+}))
+
 /** jsdom has no canvas; count draw calls on a stand-in context instead. */
 function stubCanvas() {
   const calls = { arc: 0 }
@@ -42,14 +48,19 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/') // a test that opens Verify must not start the next one there
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 describe('App', () => {
-  it('draws the board on load', () => {
+  it('opens on the Lantern Falls machine; the v1 board appears in Verify', () => {
     const calls = stubCanvas()
     render(<App />)
+    expect(screen.getByTestId('lantern-falls').textContent).toBe('active')
+    expect(calls.arc).toBe(0) // no v1 board on the Play tab
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    expect(screen.getByTestId('lantern-falls').textContent).toBe('paused') // kept, but paused
     expect(screen.getByText('Play on-chain, or verify a round, to see it on the board.')).toBeTruthy()
     expect(calls.arc).toBeGreaterThan(200) // 203 pins
   })

@@ -125,3 +125,84 @@ button.start:hover:not(:disabled) { background: #d09d36; }
 /* Mode toggle: a quiet text button, not a second primary action */
 .auth-panel button.link { background: none; border: none; padding: 0; color: #8a94a6; text-decoration: underline; justify-self: start; }
 .auth-panel button.link:hover:not(:disabled) { background: none; color: #e6e9ef; }
+
+/* Lantern Falls (Play tab): 3D machine, Godot-style panel and banners (colours from main.gd build_ui) */
+/* .app centres and shrinks its children to fit; the canvas has no width of its own, so claim the row. */
+.lantern-slot { width: 100%; max-width: 1400px; }
+.lantern-slot[hidden] { display: none; }
+.lantern { position: relative; display: grid; gap: 12px; margin: 16px 0 24px; }
+.lantern-stage {
+  position: relative;
+  width: 100%;
+  height: min(80vh, 860px);
+  min-height: 420px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #070b16;
+  box-shadow: 0 0 0 2px rgba(201, 145, 62, 0.35), 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.lantern-view { position: absolute; inset: 0; }
+.lantern-view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.lantern-loading,
+.lantern-view-failed { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #9aa6ba; }
+.lantern-banner {
+  position: absolute;
+  top: 7%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 1000px);
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.4rem, 4.2vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #ffd23f;
+  text-shadow: 0 0 4px #070b16, 0 0 3px #070b16, 0 0 22px currentColor;
+  pointer-events: none;
+  animation: lantern-banner-in 220ms ease-out;
+}
+.lantern-banner.storm { color: #cfe0ff; }
+.lantern-banner.calm { color: #9be6da; }
+.lantern-banner.lantern { color: #ffc24a; }
+.lantern-banner.jackpot { color: #ffe27a; }
+@keyframes lantern-banner-in {
+  from { opacity: 0; transform: translateX(-50%) scale(0.85); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lantern-banner { animation: none; }
+}
+
+.lantern-hud {
+  background: rgba(15, 23, 43, 0.85);
+  border-radius: 14px;
+  padding: 12px 14px 14px 20px;
+  color: #f2eee6;
+  display: grid;
+  gap: 6px;
+}
+.lantern-hud header { display: flex; align-items: center; gap: 12px; }
+.lantern-hud h2 { flex: 1; margin: 0; font-size: 1.35rem; color: #f3c77e; }
+.lantern-hud header button { width: 36px; height: 32px; padding: 0; }
+.lantern-hud p { margin: 0; }
+.hud-credits { font-size: 1.3rem; }
+.hud-dim { color: #b7c0d0; font-size: 0.9rem; }
+.hud-jackpot { color: #ffd23f; font-size: 1.1rem; font-weight: 600; }
+.hud-lanterns { color: #ffc24a; }
+.hud-mode { color: #9be6da; font-size: 0.9rem; }
+.hud-mode.storm { color: #cfe0ff; font-weight: 600; }
+.hud-runes { display: flex; gap: 6px; font-size: 1.1rem; color: #3a4e78; }
+.hud-runes .lit { color: #ffd23f; }
+.hud-msg { font-size: 0.9rem; }
+.hud-stats { color: #c9d2e0; font-size: 0.8rem; }
+.hud-help { color: #9aa6ba; font-size: 0.75rem; }
+.hud-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.hud-buttons button { padding: 6px 10px; }
+.hud-buttons button[aria-pressed='true'] { border-color: #ffd23f; color: #ffd23f; }
+.hud-launch { background: #c9913e; color: #070b16; font-weight: 700; touch-action: none; user-select: none; }
+.hud-watch { justify-self: start; margin-top: 2px; }
+.hud-patterns { margin: 0; padding-left: 18px; color: #ffd23f; font-size: 0.85rem; }
+
+@media (min-width: 900px) {
+  .lantern-hud { position: absolute; top: 20px; left: 20px; width: min(420px, 40%); max-height: calc(100% - 40px); overflow: auto; }
+}

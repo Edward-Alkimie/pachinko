@@ -1,6 +1,7 @@
 /**
- * Board sounds, synthesized with the Web Audio API (no audio files): a koto-like pluck per landing,
- * pitched by pocket on a Japanese in-sen scale, and a short fanfare when the round ends.
+ * Machine sounds, synthesized with the Web Audio API (no audio files): a bell-like pluck per landing,
+ * pitched by pocket on a bright major pentatonic scale, sparkles for storm patterns, a low rumble when
+ * the storm awakens, and fanfares for the end of a round and the jackpot.
  *
  * Browsers only allow audio after a user gesture, so the AudioContext is created (or resumed) on the
  * first pointer press anywhere on the page (`installAudioUnlock`). Without Web Audio (old browsers,
@@ -9,8 +10,8 @@
 import type { Tier } from './payTable'
 
 const STORAGE_KEY = 'pachinko.sound.muted'
-/** In-sen scale on D: D Eb G A C, two octaves. */
-const SCALE_HZ = [293.66, 311.13, 392.0, 440.0, 523.25, 587.33, 622.25, 783.99, 880.0, 1046.5]
+/** Major pentatonic on A: A B C# E F#, two octaves. */
+const SCALE_HZ = [220.0, 246.94, 277.18, 329.63, 369.99, 440.0, 493.88, 554.37, 659.25, 739.99]
 /** Voices playing at once; extra notes are skipped so a busy moment never gets harsh. */
 const MAX_VOICES = 8
 const LOUDNESS: Readonly<Record<Tier, number>> = { small: 0.05, medium: 0.08, large: 0.13 }
@@ -129,4 +130,43 @@ export function playFanfare(hitJackpot: boolean) {
   if (!ctx) return
   const notes = hitJackpot ? [0, 2, 3, 5, 7, 9] : [0, 2, 3, 5]
   notes.forEach((step, i) => pluck(ctx, SCALE_HZ[step], ctx.currentTime + i * 0.11, 0.09, 0.9))
+}
+
+/** Lantern Falls: a landing. A win rings on the pocket's note; an OUT is a soft low tap. */
+export function playMarble(pocket: number, won: boolean) {
+  const ctx = liveContext()
+  if (!ctx) return
+  const base = SCALE_HZ[pocket % SCALE_HZ.length]
+  if (won) pluck(ctx, base * 2, ctx.currentTime, 0.08, 0.7)
+  else pluck(ctx, base / 2, ctx.currentTime, 0.03, 0.25)
+}
+
+/** Lantern Falls: a storm pattern (Twin Dragons, Mirror, …): a quick rising sparkle. */
+export function playPattern() {
+  const ctx = liveContext()
+  if (!ctx) return
+  ;[5, 7, 9].forEach((step, i) => pluck(ctx, SCALE_HZ[step] * 2, ctx.currentTime + i * 0.06, 0.07, 0.5))
+}
+
+/** Lantern Falls: the storm awakens: two seconds of low filtered noise. */
+export function playStorm() {
+  const ctx = liveContext()
+  if (!ctx) return
+  const seconds = 2
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  const noise = ctx.createBufferSource()
+  noise.buffer = buffer
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(180, ctx.currentTime)
+  const envelope = ctx.createGain()
+  envelope.gain.setValueAtTime(0.0001, ctx.currentTime)
+  envelope.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.15)
+  envelope.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + seconds)
+  noise.connect(filter).connect(envelope).connect(ctx.destination)
+  noise.start()
+  noise.stop(ctx.currentTime + seconds)
+  noise.onended = () => envelope.disconnect()
 }

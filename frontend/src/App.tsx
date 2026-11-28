@@ -1,5 +1,8 @@
 /**
- * Main page: on-chain play, the Verify view (with the Replay form), the animated board, and the result panel.
+ * Main page. The Play tab opens with the Lantern Falls machine (lantern/LanternFalls: the 3D view,
+ * arcade mode and "Watch a 100-ball round", physics v2). Below it: on-chain play, the Verify view
+ * (with the Replay form), the v1 board and the result panel. On-chain rounds and Verify replays are
+ * still physics v1 (plan step 4b), so the v1 board shows only in Verify or while such a round plays.
  *
  * Everything shown is derived from useRound's { result, tick }:
  *   - balls on the canvas = the recorded frame for the current tick
@@ -26,6 +29,7 @@ import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { AuthPanel } from './components/AuthPanel'
 import { OnchainPanel } from './components/OnchainPanel'
 import { ResultPanel } from './components/ResultPanel'
+import { LanternFalls } from './lantern/LanternFalls'
 import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
@@ -89,7 +93,7 @@ function App() {
       <header>
         <h1>Project Pachinko</h1>
         <p className="meta">
-          {CONFIG.version} · {CONFIG.timing.ballsPerRound} balls · {CONFIG.pockets.length} pockets
+          Lantern Falls (physics v2) · on-chain rounds: {CONFIG.version}, {CONFIG.timing.ballsPerRound} balls
         </p>
         <nav className="views" aria-label="View">
           <button aria-pressed={route.view === 'play'} onClick={() => goTo({ view: 'play' })}>
@@ -101,15 +105,21 @@ function App() {
         </nav>
       </header>
 
+      <div className="lantern-slot" hidden={route.view !== 'play'}>
+        <LanternFalls active={route.view === 'play'} />
+      </div>
+
       <div className="layout">
-        <figure className="board">
-          <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
-          <figcaption>
-            <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
-            browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
-            operator must report exactly what the board shows.
-          </figcaption>
-        </figure>
+        {(route.view === 'verify' || status !== 'idle') && (
+          <figure className="board">
+            <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
+            <figcaption>
+              <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
+              browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
+              operator must report exactly what the board shows.
+            </figcaption>
+          </figure>
+        )}
 
         <aside className="side">
           <div className="side" hidden={route.view !== 'play'}>
