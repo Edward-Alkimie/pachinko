@@ -41,8 +41,8 @@ interface Props {
 
 const VERDICT_TEXT: Record<Verdict, string> = {
   verified: "✓ Verified: the operator's result matches the board, and the player was paid on it.",
-  caught: "✓ The operator's forged result was challenged and overturned; the player was paid on the board's result.",
-  upheld: "✓ A challenge failed (the operator was honest); the player was paid on the board's result.",
+  caught: "✓ Challenge succeeded: the operator's result was wrong, so the player was paid on the board's result.",
+  upheld: "✓ Challenge failed: the operator's result was correct. The player was paid on the board's result.",
   unchallenged:
     "✗ The operator's result does not match the board, but nobody challenged it in time, so the player was paid on the wrong result.",
   paidMismatch: '✗ The player was paid on a result that does NOT match the board, even after a challenge.',
@@ -179,8 +179,8 @@ function Report({ result, replay, onReplay, boardBusy }: ReportProps) {
                   const vote = history.votes.find((v) => v.voter === member)
                   const voteHash = vote ? hashOf(vote.result_hash) : null
                   return (
-                    <li key={member} className={voteClass(voteHash, replayHash)}>
-                      <span className="mono">{shortHex(member)}</span> {voteText(voteHash, replayHash, submitted)}
+                    <li key={member} className={voteClass(voteHash, submitted)}>
+                      <span className="mono">{shortHex(member)}</span> {voteText(voteHash, submitted)}
                     </li>
                   )
                 })}
@@ -214,7 +214,7 @@ function Report({ result, replay, onReplay, boardBusy }: ReportProps) {
       {(replayHash || submitted || paid) && (
         <p className="hint">
           Each hash is a fingerprint (SHA-256) of where the round's 100 balls landed.
-          {replayHash && ' ✓ = same as the board, ✗ = different.'}
+          {replayHash && ' On these hashes, ✓ = same as the board, ✗ = different.'}
         </p>
       )}
       {seedHex && canReplay && (
@@ -262,15 +262,13 @@ function HashRow({ label, hash, replayHash }: { label: string; hash: string; rep
   )
 }
 
-/** How a committee vote reads: against the board once its balls have landed, else against the submitted result. */
-function voteText(voteHash: string | null, replayHash: string | null, submitted: string | null): string {
+/** How a committee vote reads: against the operator's submitted result, which is what the vote decides. */
+function voteText(voteHash: string | null, submitted: string | null): string {
   if (voteHash === null) return 'no vote'
-  if (replayHash !== null) return voteHash === replayHash ? 'voted ✓ same as the board' : 'voted ✗ a different result'
-  return voteHash === submitted ? 'voted: the submitted result is right' : 'voted: the submitted result is wrong'
+  return voteHash === submitted ? "voted ✓ matches the operator's result" : "voted ✗ doesn't match the operator's result"
 }
 
-function voteClass(voteHash: string | null, replayHash: string | null): string {
+function voteClass(voteHash: string | null, submitted: string | null): string {
   if (voteHash === null) return 'waiting'
-  if (replayHash === null) return 'voted'
-  return voteHash === replayHash ? 'agrees' : 'disagrees'
+  return voteHash === submitted ? 'matchesOperator' : 'differsFromOperator'
 }

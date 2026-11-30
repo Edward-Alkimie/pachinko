@@ -56,8 +56,8 @@ const STAGE_TEXT: Record<OnchainStage, string> = {
 
 const VOTE_TEXT: Record<CommitteeVote, string> = {
   waiting: 'waiting for its vote…',
-  agrees: 'voted ✓ same result as the board',
-  disagrees: 'voted ✗ a different result',
+  matchesOperator: "voted ✓ matches the operator's result",
+  differsFromOperator: "voted ✗ doesn't match the operator's result",
 }
 
 const IDLE: readonly OnchainStage[] = ['idle', 'final', 'refunded', 'error']
@@ -70,8 +70,8 @@ const CHECK_TEXT: Record<Exclude<SettledCheck, null>, string> = {
   unchallenged:
     "✗ The operator's result did not match the board, but nobody challenged it before the window closed, so the round paid out on the operator's result.",
   overturned:
-    "✓ Resolved: the operator's result did not match the board, and the committee overturned it. You were paid on the board's result.",
-  upheld: "✓ Resolved: the committee upheld the operator's result, which matches the board.",
+    "✓ Challenge succeeded: the operator's result did not match the board. You were paid on the board's result.",
+  upheld: "✓ Challenge failed: the operator's result was correct. It matches the board.",
 }
 
 function sui(mist: bigint): string {
@@ -197,7 +197,7 @@ function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: s
             <p className="hint">Drawing 3 verifiers at random…</p>
           ) : (
             <ul>
-              {committeeVotes(state.dispute, state.replayHash).map(({ verifier, vote }) => (
+              {committeeVotes(state.dispute, state.submittedHash).map(({ verifier, vote }) => (
                 <li key={verifier} className={vote}>
                   <span className="mono">{shortAddress(verifier)}</span>{' '}
                   {vote === 'waiting' && stage === 'final' ? 'did not vote' : VOTE_TEXT[vote]}

@@ -41,9 +41,19 @@ const signedSui = (mist: bigint) => `${mist < 0n ? '−' : '+'}${sui(mist < 0n ?
 
 function statusText(round: RoundActivity): string {
   if (round.status === 'paid' && round.resolution) {
-    return round.resolution.operatorHonest ? 'Paid · challenge failed' : 'Paid · operator caught'
+    return round.resolution.operatorHonest ? 'Paid · challenge failed' : 'Paid · challenge succeeded'
   }
   return STATUS_TEXT[round.status]
+}
+
+/** The full story behind a settled challenge, for the status tooltip. */
+function statusTitle(round: RoundActivity): string | undefined {
+  const r = round.resolution
+  if (!r) return undefined
+  const who = r.byCommittee ? 'The committee' : 'The admin fallback'
+  return r.operatorHonest
+    ? `Challenge failed: ${who.toLowerCase()} found the operator's result correct, so it stood.`
+    : `Challenge succeeded: ${who.toLowerCase()} found the operator's result wrong, so the round paid on the correct result.`
 }
 
 function Address({ value, wallet }: { readonly value: string; readonly wallet: string | null }) {
@@ -183,7 +193,9 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                     </td>
                     <td className="num">{formatSui(r.betMist)}</td>
                     <td>
-                      <span className={`status ${r.status}`}>{statusText(r)}</span>
+                      <span className={`status ${r.status}`} title={statusTitle(r)}>
+                        {statusText(r)}
+                      </span>
                     </td>
                     <td className="num">{r.returnedMist === null ? '—' : formatSui(r.returnedMist)}</td>
                   </tr>

@@ -31,7 +31,13 @@ export interface RoundActivity {
   readonly challenger: string | null
   readonly challengeBondMist: bigint
   /** Settled challenge: was the operator's result right, and who took the bonds. */
-  readonly resolution: { readonly operatorHonest: boolean; readonly winner: string; readonly awardMist: bigint } | null
+  readonly resolution: {
+    readonly operatorHonest: boolean
+    readonly winner: string
+    readonly awardMist: bigint
+    /** Decided by the committee's votes (else by the admin fallback). */
+    readonly byCommittee: boolean
+  } | null
   readonly committee: readonly string[]
   /** Oldest first. A transaction that emitted several events (a deciding vote) gives several steps. */
   readonly steps: readonly ActivityStep[]
@@ -142,6 +148,7 @@ export function roundsFrom(txs: readonly ActivityTx[]): RoundActivity[] {
             operatorHonest: event.data.operator_honest,
             winner: event.data.winner,
             awardMist: BigInt(event.data.award),
+            byCommittee: event.data.by_committee,
           }
           break
         case 'Finalized':
