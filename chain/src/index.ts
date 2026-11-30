@@ -1,3 +1,12 @@
+export { ROUND_ENTRY_FUNCTIONS, fetchActivity, mergeActivity, parseRoundEvent } from './activity'
+export type {
+  ActivityCursor,
+  ActivityPage,
+  ActivityTx,
+  RoundEntryFunction,
+  RoundEvent,
+  RoundEventName,
+} from './activity'
 export {
   DEPLOYMENT_NAME,
   TESTNET_EXPLORER_ACCOUNT,

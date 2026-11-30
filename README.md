@@ -130,6 +130,10 @@ Then play a round: see [Run → Play a round on testnet](#play-a-round-on-testne
    **Replay on the board**. To check without trusting the website, copy the `npm run replay` command.
    Share a round as `#verify/<round>`.
    Under it, **Advanced: replay any seed** plays any seed and round id, on-chain or not.
+7. **Activity** (top of the page, `#activity`): every round on the deployment, read live from Sui and refreshed
+   every 10 s: player, bet, status and what it paid back. Click a round to see each of its transactions
+   (bet, seed, result, challenge, votes, payout) with Suiscan links, or open it on **Verify**. **Mine** narrows it
+   to the connected wallet's rounds and shows what they spent, received and netted.
 
 No browser? `npm run bet:testnet` bets, follows the round in the terminal, and challenges if the result doesn't match its replay.
 

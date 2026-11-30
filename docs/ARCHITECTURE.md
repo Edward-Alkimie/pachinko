@@ -219,6 +219,33 @@ for the dispute's vote deadline (+ 3 s) → round still CHALLENGED (the committe
 the player from the true outcomes. Operator and arbiter take turns in one
 loop, one transaction at a time, so they never compete for the key's gas coin.
 
+## 4d. Flow H: on-chain activity (Activity view) ✅
+
+```
+App #activity ─▶ <ActivityPanel deployment client onVerify>
+                    │ useActivity(client, packageId)
+                    ▼
+  fetchActivity(after = cursor)  (chain/activity.ts)
+    one scan per ROUND_ENTRY_FUNCTIONS (create_round … finalize, refund_unsubmitted), in parallel:
+      client.core.listTransactions({ function: pkg::module::fn, include: events, after })
+        → successful txs: digest · checkpoint · timestampMs · sender · parseRoundEvent(events)
+    → mergeActivity (once per digest, by checkpoint) + a cursor per function
+                    │  every 10 s (and Refresh): only the new transactions
+                    ▼
+  roundsFrom(txs)  (frontend/onchain/activity.ts, pure) → RoundActivity per round, newest first:
+    player · bet · status (waitingSeed / seeded / submitted / challenged / paid / refunded) · paid back · steps
+                    │
+     "Mine" (connected wallet): involves(round, wallet) → walletTotals (spent, received, net before gas)
+                    ▼
+  table row per round ─(open)─▶ each step: label · amount · sender · time · Suiscan tx link
+                                 "Check this round on Verify" → #verify/<round>   ·   Round object ↗
+```
+
+The node only pages a transaction list filtered by one fully qualified function (a package-wide filter
+can't take a cursor), hence one scan per entry function. A new entry function that emits round events
+must be added to `ROUND_ENTRY_FUNCTIONS`; `chain/tests/activity.test.ts` checks the list against `transactions.ts`.
+The board is hidden on this view but stays mounted, so a round being played keeps going.
+
 ---
 
 ## 5. Function index
@@ -253,7 +280,7 @@ loop, one transaction at a time, so they never compete for the key's gas coin.
 
 | Function / component | File | Does | Status |
 |---|---|---|---|
-| `App` | App.tsx | Play / Verify views over one board (both stay mounted; `#verify/<round>` opens Verify). Play: AuthPanel, OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
+| `App` | App.tsx | Play / Verify / Activity views over one board (all stay mounted; `#verify/<round>` opens Verify, `#activity` Activity, where the board is hidden). Play: AuthPanel, OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
 | `PachinkoCanvas` | game/PachinkoCanvas.tsx | the machine: canvas (DPR), static board cached offscreen, then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
 | `drawBoard` / `boardPixelSize` | game/drawBoard.ts | paints the static board: red lacquer frame, ivory face with wave pattern, brass pins, tier-coloured pockets labelled 小/中/大 + multiplier | ✅ |
 | `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top (chrome shading) | ✅ |
@@ -281,7 +308,10 @@ loop, one transaction at a time, so they never compete for the key's gas coin.
 | `settlement` | onchain/settlement.ts | (pure) finished round → the wallet's lines (bet, challenge bond, payout, bond award; or bet + refund) and net | ✅ |
 | `VerifyPanel` | components/VerifyPanel.tsx | Verify page: round number → what the chain records (round / player / bet / seed, Operator submitted / Payout used hashes with **Copy**, challenger, committee votes, verdict, payout or refund) and the round plays on the board by itself; when the balls land, that replay's hash is the check (This page's replay row, ✓/✗ marks, summary verdict). A board busy with another round (not a Verify replay) waits for **Replay on the board**; `ReplayCommand` for a check that doesn't trust the page | ✅ |
 | `useVerifyRound` | hooks/useVerifyRound.ts | verify(n): `findRoundByNumber` → `fetchRound` + `fetchRoundHistory`; replayOnBoard(): `playOnBoard(seed, round_id)` (App's `useRound.start`) resolves with the replay hash once the balls land → `replayHash` (replay none → playing → done / interrupted); `ownReplayPlaying` | ✅ |
-| `verdictOf` / `paidHash` / `parseRoute` / `routeHash` | onchain/verify.ts | (pure) round status + history + replay → verified / caught / upheld / unchallenged (wrong result, nobody challenged) / paidMismatch (wrong even after a challenge) / refunded / inProgress; the `#verify/<round>` route | ✅ |
+| `verdictOf` / `paidHash` / `parseRoute` / `routeHash` | onchain/verify.ts | (pure) round status + history + replay → verified / caught / upheld / unchallenged (wrong result, nobody challenged) / paidMismatch (wrong even after a challenge) / refunded / inProgress; the `#verify/<round>` and `#activity` routes | ✅ |
+| `ActivityPanel` | components/ActivityPanel.tsx | Activity view (Flow H): every round on the deployment, newest first (round, when, player, bet, status, paid back); a row opens into its transactions (label, amount, sender, time, Suiscan tx link) with **Check this round on Verify** and the Round object link; **All rounds / Mine** (connected wallet) with its totals; Package / House links; Refresh | ✅ |
+| `useActivity` | hooks/useActivity.ts | `fetchActivity` on mount, then every 10 s after the saved cursor → `mergeActivity`; one read at a time; a failed read keeps what was shown; → `roundsFrom` | ✅ |
+| `roundsFrom` / `involves` / `walletTotals` / `timeAgo` | onchain/activity.ts | (pure) activity txs → `RoundActivity` per round (status, paid back, challenge, resolution, committee, steps); does a wallet take part; its spent / received / net (same lines as `settlement`); `5 min ago` | ✅ |
 | `ONCHAIN` / `selectDeployment` | onchain/deployment.ts | `VITE_PACHINKO_DEPLOYMENT` → that `chain/src/deployments/*.json` (Vite glob), or off + reason | ✅ |
 | `getDAppKit` | onchain/dappKit.ts | dApp Kit instance for testnet (gRPC client, Slush web wallet), created on first use | ✅ |
 
@@ -359,6 +389,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `signAndExecute` / `readEvent` | execute.ts | keypair + tx → executed tx (throws on abort, waits for indexing); decode one event | scripts, operator | ✅ |
 | `findFinalized` / `findResolved` | events.ts | round object id → its `Finalized` event (payout) / `Resolved` event (verdict, bond award), or `null` (ascending scan) | scripts, frontend | ✅ |
 | `findCommitteeVotes` | events.ts | round object id → its committee + votes (`DisputeView`) from `CommitteeSelected` + `Voted` events, or `null`; for settled rounds, whose `Dispute` object is gone | OnchainPanel (final) | ✅ |
+| `fetchActivity` / `mergeActivity` / `parseRoundEvent` / `ROUND_ENTRY_FUNCTIONS` | activity.ts | package id (+ cursor) → its successful round transactions (digest, checkpoint, time, sender, decoded round events), one paged scan per entry function, merged by checkpoint, + the next cursor | Activity view | ✅ |
 | `findRoundByNumber` / `fetchRoundHistory` | events.ts | round number → its `RoundCreated`; round object id → `RoundHistory` (submitted, challenged, committee, votes, resolved, finalized, refunded) from its events | Verify page | ✅ |
 
 ### `scripts/` (testnet tooling)

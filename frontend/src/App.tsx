@@ -20,9 +20,13 @@
  * Two views share the board: Play (above) and Verify: VerifyPanel checks any round from the chain
  * (`#verify/<round>` links to it), and the Replay form re-runs any seed, on-chain or not. Both views
  * stay mounted, so switching never stops an on-chain round being followed.
+ *
+ * Activity (`#activity`) lists every round on the deployment from the chain (ActivityPanel), full width;
+ * the board is hidden there but stays mounted, and each round links to the Verify view.
  */
 import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
+import { ActivityPanel } from './components/ActivityPanel'
 import { AuthPanel } from './components/AuthPanel'
 import { OnchainPanel } from './components/OnchainPanel'
 import { ResultPanel } from './components/ResultPanel'
@@ -98,10 +102,24 @@ function App() {
           <button aria-pressed={route.view === 'verify'} onClick={() => goTo({ view: 'verify', round: null })}>
             Verify
           </button>
+          <button aria-pressed={route.view === 'activity'} onClick={() => goTo({ view: 'activity' })}>
+            Activity
+          </button>
         </nav>
       </header>
 
-      <div className="layout">
+      {route.view === 'activity' &&
+        (verify ? (
+          <ActivityPanel
+            deployment={verify.deployment}
+            client={verify.client}
+            onVerify={(round) => goTo({ view: 'verify', round })}
+          />
+        ) : (
+          <section className="activity-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
+        ))}
+
+      <div className="layout" hidden={route.view === 'activity'}>
         <figure className="board">
           <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
           <figcaption>

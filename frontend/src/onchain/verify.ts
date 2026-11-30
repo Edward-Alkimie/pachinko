@@ -31,10 +31,14 @@ export function verdictOf(status: RoundStatus, history: RoundHistory, replayHash
   return history.resolved.operator_honest ? 'upheld' : 'caught'
 }
 
-export type Route = { readonly view: 'play' } | { readonly view: 'verify'; readonly round: bigint | null }
+export type Route =
+  | { readonly view: 'play' }
+  | { readonly view: 'verify'; readonly round: bigint | null }
+  | { readonly view: 'activity' }
 
-/** `#verify/12` → verify round 12 · `#verify` → the empty Verify view · anything else → play. */
+/** `#verify/12` → verify round 12 · `#verify` → the empty Verify view · `#activity` → Activity · anything else → play. */
 export function parseRoute(hash: string): Route {
+  if (hash === '#activity') return { view: 'activity' }
   const match = /^#verify(?:\/(\d+))?$/.exec(hash)
   if (!match) return { view: 'play' }
   return { view: 'verify', round: match[1] ? BigInt(match[1]) : null }
@@ -42,5 +46,6 @@ export function parseRoute(hash: string): Route {
 
 export function routeHash(route: Route): string {
   if (route.view === 'play') return ''
+  if (route.view === 'activity') return '#activity'
   return route.round === null ? '#verify' : `#verify/${route.round}`
 }
