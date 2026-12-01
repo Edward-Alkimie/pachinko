@@ -1,8 +1,8 @@
 /**
- * Input parsing shared by POST /verify and the replay CLI.
+ * Input parsing for the replay CLI (`npm run replay -- <seed> [roundId]`).
  *
- * Every parser returns a Parsed<T> instead of throwing, so callers can turn
- * the error into a 400 reply or a CLI message without try/catch.
+ * Every parser returns a Parsed<T> instead of throwing, so the caller can turn
+ * the error into a CLI message without try/catch.
  */
 
 /** Either the parsed value, or a message saying what was wrong. */

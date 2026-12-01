@@ -18,11 +18,9 @@ Physics-decided, replay-verifiable pachinko on Sui. See `docs/` for the spec and
 
 | Folder | What | Stack |
 |---|---|---|
-| `physics/` | Shared deterministic physics (`runRound`) used by frontend and backend | TypeScript, Rapier 2D (deterministic) |
+| `physics/` | Shared deterministic physics (`runRound`) used by the frontend, the operator and the verifiers | TypeScript, Rapier 2D (deterministic) |
 | `frontend/` | Game UI: plays on-chain rounds, replays any seed, and draws the round | React, TypeScript, Vite |
-| `physics-service/` | Backend copy of the physics (re-runs a seed, checks outcomes) + the testnet operator | Node, TypeScript |
-| `backend/` | Rounds, seeds, result storage, API | Django, DRF |
-| `database/` | PostgreSQL setup notes and init scripts | PostgreSQL |
+| `physics-service/` | Testnet operator, verifier node, and the `npm run replay` check | Node, TypeScript |
 | `contracts/` | Sui Move package: `round` (bet + seed), `verification` (submit, challenge, payout) | Move (Sui testnet) |
 | `chain/` | Shared Sui code: transaction builders, event/object readers, testnet deployment ids | TypeScript, Sui TS SDK |
 | `scripts/` | Testnet tooling: deploy your contracts, play a round from the terminal as the player | TypeScript, Sui TS SDK |
@@ -39,40 +37,7 @@ npm install
 cp .env.example .env
 ```
 
-### 2. Backend
-
-Needs Python 3.12. Create a virtual environment in `backend/.venv` and install the packages:
-
-```bash
-python3 -m venv backend/.venv
-backend/.venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt
-```
-
-`requirements.txt` is what the app needs to run; `requirements-dev.txt` adds development tools
-(`coverage`). A server only needs the first. With [uv](https://docs.astral.sh/uv/) instead:
-`uv venv --python 3.12 backend/.venv && uv pip install --python backend/.venv -r backend/requirements.txt -r backend/requirements-dev.txt`.
-
-In `.env`, set `DJANGO_SECRET_KEY` (required, Django won't start without it):
-
-```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(50))"   # paste the output as DJANGO_SECRET_KEY
-```
-
-Then create the database tables:
-
-```bash
-cd backend
-set -a && . ../.env && set +a      # load .env
-.venv/bin/python manage.py migrate
-cd ..
-```
-
-The database is SQLite (`backend/db.sqlite3`) while `POSTGRES_HOST` is unset in `.env`. To use PostgreSQL
-instead, run `docker compose --env-file .env up -d`, set `POSTGRES_HOST=localhost`, and run `migrate` again.
-
-Optional: `.venv/bin/python manage.py createsuperuser` (from `backend/`) for the admin site at `/admin/`.
-
-### 3. Sui testnet
+### 2. Sui testnet
 
 Each teammate has their own deployment (contracts + House), picked by name in `.env`.
 Details and troubleshooting: `contracts/pachinko/README.md`.
@@ -138,20 +103,9 @@ Then play a round: see [Run → Play a round on testnet](#play-a-round-on-testne
 
 No browser? `npm run bet:testnet` bets, follows the round in the terminal, and challenges if the result doesn't match its replay.
 
-### Backend
-
-```bash
-cd backend
-set -a && . ../.env && set +a      # load .env
-.venv/bin/python manage.py migrate
-.venv/bin/python manage.py runserver 127.0.0.1:8000
-```
-
-The API runs at `http://127.0.0.1:8000`. Stop it with `Ctrl+C`.
-
 ## Test notes: running the demo
 
-Needs Setup §3 done (deployment + `VITE_PACHINKO_DEPLOYMENT`) and a testnet wallet in the browser.
+Needs Setup §2 done (deployment + `VITE_PACHINKO_DEPLOYMENT`) and a testnet wallet in the browser.
 Open the page with `npm run dev`.
 
 **Regular round**
@@ -188,7 +142,6 @@ Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** 
 |---|---|
 | `npm test` | All workspace tests |
 | `npm run dev` | Frontend (code-server: `http://<host>/absproxy/5180/`) |
-| `npm run dev:physics-service` | Physics service on :8100 (`POST /verify`) |
 | `npm run replay -- <seed> [roundId]` | Re-run one round, print outcomes + hash |
 | `npm run deploy:testnet` | Publish your contracts + House → `chain/src/deployments/<PACHINKO_DEPLOYMENT>.json` |
 | `npm run operator` | Operator: draws seeds, runs physics, submits, finalizes. Also the fallback arbiter for challenges the committee leaves undecided |
@@ -200,7 +153,9 @@ Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** 
 
 ## Who owns what
 
-Kevin: `physics/`, game frontend, `physics-service/`, `backend/apps/users` + `apps/rounds`,
-Move `round` module. Kiana: verifier, Verify page, `backend/apps/verification`
-(`/api/verification/`), Move `verification` module. Shared: `docs/SPEC.md`,
-`backend/apps/results`. Details: `docs/ARCHITECTURE.md` §5.
+Kevin: `physics/`, game frontend, `physics-service/` (operator, replay), Move `round` module.
+Kiana: verifier, Verify page, Activity page, Move `verification` module. Shared: `docs/SPEC.md`, `chain/`.
+Details: `docs/ARCHITECTURE.md` §5.
+
+There is no backend server: the chain is the source of truth, and the wallet is the player's identity.
+(A Django backend was removed on 2026-11-30; see `docs/project-plan.md`.)

@@ -11,10 +11,9 @@ Both views stay mounted, so switching never stops an on-chain round being follow
 
 ## Component tree
 ```
-main.tsx → <App>                       (App.tsx: useAuth, useRound, claims map, route)
+main.tsx → <App>                       (App.tsx: useRound, claims map, route)
   ├ <PachinkoCanvas config balls>      game/: drawBoard + drawBalls, DPR sizing, theme.ts
   ├ Play:
-  │   ├ <AuthPanel>                    ← useAuth (services/auth.ts)
   │   └ <OnchainPanel onSeed onClaim>  ← useOnchainRound, getDAppKit
   │        ├ <WalletPanel>             dApp Kit ConnectButton
   │        ├ <RoundSteps>              onchain/roundSteps.ts
@@ -45,16 +44,13 @@ useOnchainRound(deployment, dAppKit, onSeed)
 useVerifyRound: findRoundByNumber → fetchRound + fetchRoundHistory → replayOnBoard → verdictOf
   verdicts: verified | caught | upheld | unchallenged | paidMismatch | refunded | inProgress
 
-useAuth: mount → fetchMe → anonymous | authenticated; login/register/logout via services/auth.ts
 ```
 
 ## Integration
-- API: `services/api.ts` API_URL = `VITE_API_URL ?? <base>api`, proxied by Vite to `BACKEND_URL` (rewrites Origin).
-- CSRF: `services/auth.ts` reads `csrftoken` cookie (GET /auth/csrf if missing) → `X-CSRFToken` header.
 - Chain: `onchain/dappKit.ts` lazy `createDAppKit` (testnet, gRPC); `onchain/deployment.ts` globs `chain/src/deployments/*.json`, picks `VITE_PACHINKO_DEPLOYMENT`.
 - Env: `envDir: '..'`; only `VITE_*` values reach the page.
 
 ## Key files
 hooks/useOnchainRound.ts (414) · components/OnchainPanel.tsx (286) · VerifyPanel.tsx (276)
-App.tsx (153) · services/auth.ts (152) · hooks/useRound.ts (119) · game/drawBoard.ts (103)
+App.tsx · hooks/useRound.ts (119) · game/drawBoard.ts (103)
 Tests: colocated `*.test.ts(x)` (vitest + Testing Library).

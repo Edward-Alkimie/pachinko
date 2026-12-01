@@ -235,8 +235,8 @@ Package `0x1ae062c5b55d9efff887159b7a3151279cbd1b865db978c4026a0248b9347a57`, ro
 ## 10. Connection plan (draft)
 
 Goal: a player clicks **Play on-chain** in the frontend, signs one transaction, and the rest
-happens without a terminal. The contracts don't change. Django is not involved yet: the chain
-is the source of truth, and Django can mirror rounds later for history.
+happens without a terminal. The contracts don't change. The chain is the source of truth; there is
+no backend server (the Django backend was removed on 2026-11-30, and history is read from the chain).
 
 ```
 frontend (player wallet)           Sui testnet                     operator (physics-service)

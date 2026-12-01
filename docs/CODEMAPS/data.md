@@ -1,7 +1,7 @@
 <!-- Generated: 2026-11-26 | Files scanned: 183 | Token estimate: ~750 -->
 # Data
 
-The source of truth for rounds and money is **on-chain** (Sui objects + events). Django stores only accounts.
+The source of truth for rounds and money is **on-chain** (Sui objects + events). There is no database.
 
 ## On-chain objects (contracts/pachinko)
 ```
@@ -28,7 +28,7 @@ committee: `VerifierJoined`, `VerifierLeft`, `VerifierSlashed`
 Readers: `findFinalized`, `findResolved`, `findCommitteeVotes`, `findRoundByNumber`, `fetchRoundHistory`.
 
 ## Shared encodings (docs/SPEC.md)
-- Seed: 32 bytes, hex in the UI/API.
+- Seed: 32 bytes, hex in the UI and the replay CLI.
 - Launch bytes: `HMAC-SHA256(seed, u64 roundId ‖ u32 ballId ‖ u8 event)`.
 - Result hash: `sha256("PACHINKO-RESULT-V1" ‖ u16 len ‖ version ‖ seed ‖ u64 roundId ‖ u32 n ‖ i16 outcome×n)` (BE).
 - Outcome: pocket id, or `-1` (physics) = `0xFFFF` (on-chain u16), mapped in chain/src/outcomes.ts.
@@ -36,11 +36,3 @@ Readers: `findFinalized`, `findResolved`, `findCommitteeVotes`, `findRoundByNumb
 
 ## Deployment records
 `chain/src/deployments/<name>.json` (committed, public ids): packageId, gameId, houseId, adminCapId, operatorCapId, house settings. Written by `scripts/deploy.ts`, validated by `parseDeployment`.
-
-## Django database (SQLite dev / PostgreSQL 16 via docker-compose)
-| Table | Model | Migration |
-|---|---|---|
-| users_user | `apps.users.User(AbstractUser)` | 0001_initial |
-| auth / sessions / admin / contenttypes | Django built-ins | — |
-Planned (stubs only): `rounds.Round`, `results.RoundResult` (client vs server outcomes, mismatches).
-`database/init/` is mounted as Postgres init scripts (empty).

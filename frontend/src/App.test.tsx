@@ -27,10 +27,12 @@ function stubCanvas() {
 }
 
 beforeEach(() => {
-  // No backend in tests: every API call answers "not signed in" (403).
+  // No network in tests: any request fails.
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ detail: 'Not signed in.' }) })),
+    vi.fn(async () => {
+      throw new Error('no network in tests')
+    }),
   )
   let now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
@@ -52,12 +54,6 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByText('Play on-chain, or verify a round, to see it on the board.')).toBeTruthy()
     expect(calls.arc).toBeGreaterThan(200) // 203 pins
-  })
-
-  it('shows the sign-in form once the session check says signed out', async () => {
-    stubCanvas()
-    render(<App />)
-    expect(await screen.findByRole('button', { name: 'Log in' })).toBeTruthy()
   })
 
   it('replays the SPEC golden seed to the golden hash (Verify view, Replay form)', async () => {

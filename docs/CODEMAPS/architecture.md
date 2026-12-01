@@ -1,10 +1,10 @@
 <!-- Generated: 2026-11-26 | Files scanned: 183 | Token estimate: ~750 -->
 # Architecture
 
-npm-workspaces monorepo (`physics`, `chain`, `frontend`, `physics-service`, `scripts`) + Django `backend/` + Sui Move `contracts/pachinko`.
+npm-workspaces monorepo (`physics`, `chain`, `frontend`, `physics-service`, `scripts`) + Sui Move `contracts/pachinko`. No backend server (Django removed 2026-11-30).
 Provably fair pachinko: Sui draws the seed, everyone replays the same deterministic physics, and bonds and challenges punish a false result.
 Detailed flows: docs/ARCHITECTURE.md · byte formats: docs/SPEC.md · contract design: docs/CONTRACTS.md.
-Other codemaps: backend.md · frontend.md · data.md · dependencies.md.
+Other codemaps: frontend.md · data.md · dependencies.md.
 
 ## Boundaries
 ```
@@ -13,14 +13,14 @@ Other codemaps: backend.md · frontend.md · data.md · dependencies.md.
                     ▲ import            ▲ import              ▲ import
    frontend/ (React)          physics-service/ (Node)       scripts/ (CLI)
    wallet bet, replay,        operator · arbiter ·          deploy, bet, verifiers:setup
-   challenge, Verify view     verifier · HTTP /verify
-        │   └──── chain/ (@pachinko/chain: tx builders, BCS readers, events) ────┘
-        │                          │
-        │ /api (Vite proxy)        ▼ gRPC (testnet)
-        ▼                   contracts/pachinko (Sui Move)
-   backend/ (Django)        round · verification · committee
-   accounts only            holds bets, treasury, bonds, stakes
-   (SQLite / Postgres)
+   challenge, Verify,         verifier · replay CLI
+   Activity view
+            └──── chain/ (@pachinko/chain: tx builders, BCS readers, events) ────┘
+                                   │
+                                   ▼ gRPC (testnet)
+                            contracts/pachinko (Sui Move)
+                            round · verification · committee
+                            holds bets, treasury, bonds, stakes
 ```
 
 ## Round lifecycle (on-chain status)
@@ -50,7 +50,6 @@ create_round ─▶ BET_LOCKED(0) ─draw_seed (sui::random)─▶ SEEDED(1)
 
 ## Entry points
 - frontend/src/main.tsx → App.tsx
-- physics-service/src/server.ts (HTTP), operator/main.ts, verifier/main.ts, cli.ts (replay)
+- physics-service/src/operator/main.ts, verifier/main.ts, cli.ts (replay)
 - scripts/src/{deploy,bet,verifiersSetup}.ts
-- backend/manage.py → config/urls.py
 - contracts/pachinko/sources/{round,verification,committee}.move

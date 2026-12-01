@@ -18,18 +18,22 @@ Status: ✅ built · 🚧 next · ⏳ later
               │ config · geometry · seed · runRound│     same code everywhere
               └───────┬──────────────────┬─────────┘
           import      │                  │      import
-        ┌─────────────▼──┐           ┌───▼──────────────┐
-        │ frontend/      │           │ physics-service/ │◀── Kiana's verifier
-        │ draw + play    │           │ re-run + check   │    (same package)
-        └───────┬────────┘           └───▲──────────────┘
-                │ HTTP                   │ HTTP POST /verify
-                ▼                        │
-        ┌────────────────────────────────┴─┐      ┌─────────────┐
-        │ backend/ (Django)                │─────▶│ PostgreSQL  │
-        │ rounds · results                 │      └─────────────┘
-        └──────────────────────────────────┘
-                ▲ seed (later from Sui: contracts/pachinko round.move)
+        ┌─────────────▼────┐         ┌───▼─────────────────────┐
+        │ frontend/        │         │ physics-service/        │
+        │ play · verify ·  │         │ operator · verifier ·   │
+        │ activity         │         │ replay CLI              │
+        └───────┬──────────┘         └───┬─────────────────────┘
+                │ wallet txs + reads     │ signed txs + reads      (both via chain/ = @pachinko/chain)
+                ▼                        ▼
+        ┌──────────────────────────────────────────┐
+        │ Sui testnet: contracts/pachinko          │  ← source of truth for rounds and money
+        │ round (bet, seed) · verification · committee
+        └──────────────────────────────────────────┘
 ```
+
+There is no backend server: the connected wallet is the player's identity (it signs every bet), and
+history is read straight from the chain (Flow H). A Django backend (accounts, rounds, results) and the
+physics-service HTTP `/verify` it called were removed on 2026-11-30.
 
 Rule: **only `physics/` knows the rules of the machine.** Everyone else imports it.
 
@@ -107,60 +111,6 @@ The board is the reference result: it is simulated here from the seed (on-chain 
 randomness), and it is what the operator must report. The UI says "board" for it everywhere, and every ✓/✗
 means "same as the board". The operator's claim is shown against it: its hash as soon as it is submitted, its
 pocket counts only once the balls are down.
-
-## 3c. Flow E: accounts (backend) ✅
-
-```
-frontend                                     Vite dev proxy           backend/apps/users
-App ─ useAuth() ─▶ services/auth.ts ──▶ <base>api/* ──▶ :8000/api/* (Django + DRF, session cookie)
-        │            fetchMe / login / register / logout   (sets Origin = backend)
-        └▶ <AuthPanel state + actions>: form when signed out, "Signed in as …" when signed in
-
-calls                                        backend view
-GET  /api/auth/csrf      ──────────▶ CsrfView      sets csrftoken cookie
-POST /api/auth/register  ──────────▶ RegisterView  RegisterSerializer → validate_password → create_user → login
-POST /api/auth/login     ──────────▶ LoginView     authenticate → login   (bad user/password: same 400)
-POST /api/auth/logout    ──────────▶ LogoutView    204
-GET  /api/auth/me        ──────────▶ MeView        { id, username }  (403 when logged out)
-```
-
-- Writes send header `X-CSRFToken: <csrftoken cookie>`. Register/login are CSRF-checked
-  and rate-limited per client IP (`AUTH_THROTTLE_RATE`, default `10/min`, scope `auth`;
-  `DJANGO_NUM_PROXIES` = trusted proxies, 0 ignores `X-Forwarded-For`).
-- Usernames are Unicode-normalized (NFKC) before the uniqueness check and on login.
-- Passwords: Django hashing + the 4 standard password validators. Responses never include them.
-- Database: SQLite (`backend/db.sqlite3`) unless `POSTGRES_HOST` is set, then PostgreSQL.
-- `services/auth.ts` adds `X-CSRFToken` from the cookie on every POST (gets the cookie from
-  `/auth/csrf` first if missing); backend errors become `ApiError {status, message, fieldErrors}`.
-- Playing a round does not need an account yet.
-- Contract for other code: `docs/SPEC.md` §5.
-- Not yet: Sui wallet link / balance. Note for later: JSON-RPC is **off** on public testnet
-  full nodes (checked 2026-11-17); use GraphQL `https://graphql.testnet.sui.io/graphql`
-  (`address(address){ balance(coinType:"0x2::sui::SUI"){ totalBalance } }`) or gRPC.
-
-## 4. Flow C: playing and verifying a round 🚧 (physics-service ✅, backend ⏳)
-
-```
-frontend                      backend (Django)              physics-service
-────────                      ────────────────              ───────────────
-POST /api/rounds/      ──────▶ create Round, seed
-                       ◀────── { roundId, seed }
-runRound(seed) locally
-play frames on canvas
-POST /api/results/     ──────▶ store client outcomes ─────▶ POST /verify {seed, roundId,
-  { roundId, outcomes }                                          configVersion, outcomes}
-                                                              parseVerifyRequest (400/409)
-                                                              verifyRound: runRound again
-                                                              compareOutcomes per ball
-                              store check + mismatches ◀──── { ok, mismatches[],
-                                                                serverOutcomes, resultHash }
-                       ◀────── verified result
-```
-
-Server outcome wins on any mismatch. Contract: `docs/SPEC.md` §6.
-Same check offline: `npm run replay -- <seed> [roundId]` prints the outcomes and hash.
-
----
 
 ## 4b. Flow F: deploy, and the contract calls of one round ✅
 
@@ -277,13 +227,13 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `runRound` | runRound.ts | (seed, roundId, config, {recordEvery}) → `RoundResult` | frontend, service, verifier | ✅ |
 | `OUTCOME_NONE` | runRound.ts | constant `-1` (ball never landed) | everyone reading outcomes | ✅ |
 | `encodeRoundResult` | hash.ts | {version, seed, roundId, outcomes} → bytes | hashRoundResult, (later) contract | ✅ |
-| `hashRoundResult` | hash.ts | same → SHA-256 hex | runRound, backend, verifier | ✅ |
+| `hashRoundResult` | hash.ts | same → SHA-256 hex | runRound, frontend, operator, verifier | ✅ |
 
 ### `frontend/`
 
 | Function / component | File | Does | Status |
 |---|---|---|---|
-| `App` | App.tsx | Play / Verify / Activity views over one board (all stay mounted; `#verify/<round>` opens Verify, `#activity` Activity, where the board is hidden). Play: AuthPanel, OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
+| `App` | App.tsx | Play / Verify / Activity views over one board (all stay mounted; `#verify/<round>` opens Verify, `#activity` Activity, where the board is hidden). Play: OnchainPanel. Verify: VerifyPanel + the replay form ("Advanced: replay any seed"). Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result | ✅ |
 | `PachinkoCanvas` | game/PachinkoCanvas.tsx | the machine: canvas (DPR), static board cached offscreen, then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
 | `drawBoard` / `boardPixelSize` | game/drawBoard.ts | paints the static board: red lacquer frame, ivory face with wave pattern, brass pins, tier-coloured pockets labelled 小/中/大 + multiplier | ✅ |
 | `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top (chrome shading) | ✅ |
@@ -296,11 +246,6 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `ResultPanel` | components/ResultPanel.tsx | **Board result**: status, landed count, tally bars, never-landed row, round, seed and board hash (Copy); once the balls are down, the operator's claimed counts in an Operator column (differences red, summary line) | ✅ |
 | `SeedInput` | components/SeedInput.tsx | replay form; validates with `checkSeed` / `checkRoundId` (lib/validation.ts) | ✅ |
 | `BOARD_COLORS` | game/theme.ts | colours | ✅ |
-| `API_URL` | services/api.ts | backend base URL: `<base>api` (Vite proxy) unless `VITE_API_URL` | ✅ |
-| `fetchMe` / `login` / `register` / `logout` | services/auth.ts | accounts API calls; CSRF header; `ApiError` | ✅ |
-| `readCookie` / `ApiError` | services/auth.ts | cookie lookup; failed request (status 0 = unreachable) | ✅ |
-| `useAuth` | hooks/useAuth.ts | sign-in state: loading → anonymous / authenticated; login, register, logout, clearError | ✅ |
-| `AuthPanel` | components/AuthPanel.tsx | login/register form (two modes) or "Signed in as …" + Log out | ✅ |
 | `OnchainPanel` | components/OnchainPanel.tsx | on-chain play: wallet, **Play on-chain (0.01 SUI)**, `RoundSteps`, status by `stageOf`, the check worded against the board (`settledCheck`), `ResultHashes`, `ReplayCommand`, **Challenge** with a seconds-left countdown, the committee and its votes, **refund my bet** after a missed submit deadline, round / bet / challenge / refund links, verdict, "Your wallet this round" net table; passes the operator's outcomes to App (`onClaim`); off with a reason when no deployment is set | ✅ |
 | `RoundSteps` / `roundSteps` | components/RoundSteps.tsx, onchain/roundSteps.ts | stage → Bet · Seed · Balls · Operator · Window/Committee · Paid (or Refunded), each done / current / todo | ✅ |
 | `ResultHashes` | components/ResultHashes.tsx | OnchainPanel: Board hash (once the balls land), Operator submitted (as soon as it is on-chain) and Paid on (once final), the last two marked ✓/✗ against the board | ✅ |
@@ -322,14 +267,9 @@ The board is hidden on this view but stays mounted, so a round being played keep
 
 | Function | File | Does | Status |
 |---|---|---|---|
-| `createApp` | src/app.ts | HTTP: `GET /health`, `POST /verify` (400 / 409 / 413 checks, 16 KiB body limit) | ✅ |
-| `parseVerifyRequest` | src/verify.ts | untrusted body → `VerifyRequest` (seed, roundId, configVersion, 100 outcomes) or error | ✅ |
-| `verifyRound` | src/verify.ts | re-run `runRound` on the server → `{ ok, mismatches, serverOutcomes, resultHash }` | ✅ |
-| `compareOutcomes` | src/verify.ts | (server, client) → balls that differ `{ballId, client, server}` | ✅ |
-| `parseSeedHex` / `parseRoundId` | src/parse.ts | shared input checks (seed hex, u64 round id) → `Parsed<T>` | ✅ |
+| `parseSeedHex` / `parseRoundId` | src/parse.ts | replay CLI input checks (seed hex, u64 round id) → `Parsed<T>` | ✅ |
 | `parseReplayArgs` / `replayReport` | src/replay.ts | replay CLI: args → report (end tick, hash, pocket tally, outcomes) | ✅ |
 | replay CLI | src/cli.ts | `npm run replay -- <seed> [roundId]` | ✅ |
-| `PORT` | src/config.ts | port from `PHYSICS_SERVICE_PORT` (validated) | ✅ |
 | `nextAction` | src/operator/nextAction.ts | on-chain `RoundView` (+ deadline) → `drawSeed` / `submit` / `wait` / `finalize` / `drop` (pure) | ✅ |
 | `arbiterAction` | src/operator/nextAction.ts | on-chain `RoundView` + vote deadline → `wait` (until deadline + 3 s) / `resolve` (still CHALLENGED, same physics version) / `drop` (pure) | ✅ |
 | `createRoundFeed` → `next` | src/operator/roundFeed.ts | object ids of rounds in new events of one type (oldest-first cursor) | ✅ |
@@ -342,20 +282,6 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `parseCheatIndex` / `lyingOutcomes` | src/verifier/cheat.ts | demo only: `VERIFIER_CHEAT_INDEX` (1-based, default last) → cheating key; honest + submitted outcomes → a wrong vote (copy a forged submission, else every ball "never landed") | ✅ |
 | verifier CLI | src/verifier/main.ts | `npm run verifier`: keys from `VERIFIER_PRIVATE_KEYS`, reports which are in the pool, polls every 2 s; `npm run verifier:cheat` (`--cheat`) marks the cheating key and warns unless the pool is exactly 3 | ✅ |
 | `loadRepoEnv` / `testnetClient` / `runUntilStopped` / `log` | src/onchain.ts | start-up shared by the operator and verifier CLIs: .env, gRPC client, one-role-at-a-time loop | ✅ |
-
-### `backend/` (Django)
-
-| Function / view | File | Does | Owner | Status |
-|---|---|---|---|---|
-| `User` | apps/users/models.py | custom user (AbstractUser; extra fields go here later) | Kevin | ✅ |
-| `RegisterSerializer` / `LoginSerializer` / `UserSerializer` | apps/users/serializers.py | request/response shapes; password write-only | Kevin | ✅ |
-| `CsrfView` `RegisterView` `LoginView` `LogoutView` `MeView` | apps/users/views.py | `/api/auth/*` (Flow E) | Kevin | ✅ |
-| rounds API | apps/rounds/ | create round + seed | Kevin | ⏳ |
-| results API + `physics_client.py` | apps/results/ | store outcomes, call physics-service `/verify` | shared | ⏳ |
-| verification API | `apps/verification/` (not created) | challenges, arbitration, payout status — URL prefix `/api/verification/` reserved | **Kiana** | ⏳ |
-
-Ownership: Kevin keeps to `apps/users` and `apps/rounds`; Kiana owns anything under
-`apps/verification` and `/api/verification/`. `apps/results` is shared — agree on changes first.
 
 ### `contracts/pachinko/` (Sui Move) ✅
 Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §7.

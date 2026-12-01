@@ -10,8 +10,7 @@
  * The panels pass on each operator claim they read (`reportClaim`, keyed by seed + round, so a custom
  * seed never matches); the Board result shows it next to the board's counts once the balls are down.
  *
- * Sign-in (useAuth + AuthPanel) sits above the controls. Playing does not
- * need an account yet; rounds will be tied to the signed-in user later.
+ * There are no accounts: the connected Sui wallet is the player's identity (it signs every bet).
  *
  * OnchainPanel plays a round on Sui testnet: the wallet bets, and once the seed is
  * on-chain it is played here with useRound.start, whose result hash the panel compares with
@@ -27,7 +26,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { ActivityPanel } from './components/ActivityPanel'
-import { AuthPanel } from './components/AuthPanel'
 import { OnchainPanel } from './components/OnchainPanel'
 import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
@@ -35,7 +33,6 @@ import { VerifyPanel } from './components/VerifyPanel'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
 import { payTableFor } from './game/payTable'
 import { tallyAt } from './game/playback'
-import { useAuth } from './hooks/useAuth'
 import { BET_MIST } from './hooks/useOnchainRound'
 import { useRound } from './hooks/useRound'
 import { ONCHAIN } from './onchain/deployment'
@@ -55,7 +52,6 @@ function showRoute(route: Route) {
 }
 
 function App() {
-  const { state: authState, ...authActions } = useAuth()
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))
   // The Verify view reads with the wallet kit's chain client (created once).
   const verify = useMemo(
@@ -131,7 +127,6 @@ function App() {
 
         <aside className="side">
           <div className="side" hidden={route.view !== 'play'}>
-            <AuthPanel state={authState} {...authActions} />
             <OnchainPanel onSeed={playReplay} onClaim={reportClaim} />
           </div>
           {route.view === 'verify' &&

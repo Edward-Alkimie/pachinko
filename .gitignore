@@ -4,16 +4,6 @@ dist/
 coverage/
 *.log
 
-# Python / Django
-__pycache__/
-*.pyc
-.venv/
-venv/
-backend/staticfiles/
-backend/db.sqlite3
-.coverage
-htmlcov/
-
 # Env (never commit real secrets)
 .env
 .env.*

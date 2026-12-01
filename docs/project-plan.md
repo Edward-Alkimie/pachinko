@@ -5,6 +5,12 @@
 
 Team: **Kevin** (physics & game) · **Kiana** (verification) · Demo: **Dec 6, 2026** · Network: **Sui testnet only**
 
+> **Update 2026-11-30: the Django backend and PostgreSQL were dropped.** The chain replaced them: seeds come
+> from `sui::random`, results and payouts are on-chain, wrong results are caught by challenge + committee,
+> the wallet is the player's identity, and history is read from the chain (Activity view). The plan below is
+> kept as originally written; the parts about Django, PostgreSQL and the physics-service `/verify` API no
+> longer apply. Current design: `docs/ARCHITECTURE.md`.
+
 ---
 
 ## 1. Overview
@@ -44,6 +50,8 @@ random seed → ball launch parameters → physics (pins + ball-to-ball collisio
 ---
 
 ## 3. Architecture
+
+> Original plan. Django, PostgreSQL and `POST /verify` were dropped on 2026-11-30 (see the note at the top).
 
 ```
 ┌────────────────────┐   new round / seed    ┌──────────────────┐     ┌──────────────┐
@@ -147,7 +155,7 @@ Move notes: the function that uses `Random` must be a **non-public `entry`** fun
 | 4 | `runRound` + result hash | Same seed gives same outcomes; different seeds differ; all 100 balls resolve |
 | 5 | Canvas playback, result panel, replay-seed input | Round plays in the browser; hash matches Node |
 | 6 | physics-service `/verify` + replay CLI | Matching outcomes pass; tampered outcomes show the exact mismatched balls |
-| 7 | Django rounds/results API + PostgreSQL | API tests; round stored with verification result |
+| 7 | ~~Django rounds/results API + PostgreSQL~~ Dropped 2026-11-30: the chain replaced it (see the note at the top) | — |
 
 ### Team phases
 
