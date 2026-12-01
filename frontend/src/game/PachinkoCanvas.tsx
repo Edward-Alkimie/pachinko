@@ -1,14 +1,14 @@
 /**
  * The machine on screen: the board, the balls of the current frame, and the effects around them.
  *
- *   static layer   drawBoard → offscreen canvas, redrawn only when size / pay table change
+ *   static layer   drawBoard → offscreen canvas, redrawn only when size / pay table / fonts change
  *   every frame    copy static layer → pocket glow → trails → balls → sparks → score displays
  *   sounds         a chime for each ball that landed since the last frame, a fanfare at the end
  *
  * Everything comes from the round's result and the current tick (see ./effects.ts), so the effects
  * replay exactly with the round; nothing here affects the physics or the result.
  */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { MachineConfig, RoundResult } from '@pachinko/physics'
 import { RECORD_EVERY } from '../hooks/useRound'
 import { boardPixelSize, drawBalls, drawBoard, type PocketLabels } from './drawBoard'
@@ -17,7 +17,7 @@ import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trai
 import { frameIndexAt } from './playback'
 import { formatMultiplier, pocketTiers, type PayTable } from './payTable'
 import { installAudioUnlock, isMuted, playFanfare, playLanding, setMuted, subscribeMuted, unlockAudio } from './sound'
-import { BOARD_COLORS } from './theme'
+import { BOARD_COLORS, FONT_DIGITS, FONT_JP } from './theme'
 
 interface Props {
   config: MachineConfig
@@ -53,6 +53,28 @@ function subscribeMotion(onChange: () => void): () => void {
 
 const prefersReducedMotion = () => motionQuery()?.matches ?? false
 
+/**
+ * True once the board's pixel fonts (DotGothic16, VT323) have loaded. The pocket labels live in the
+ * cached static layer, so it must be redrawn then; until that (or offline) the fallback fonts show.
+ */
+function useFontsReady(): boolean {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined
+    if (!fonts?.load) return
+    let live = true
+    Promise.all([fonts.load(`20px ${FONT_JP}`, '中'), fonts.load(`28px ${FONT_DIGITS}`)])
+      .catch(() => undefined)
+      .then(() => {
+        if (live) setReady(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [])
+  return ready
+}
+
 /** The static board drawn once at device resolution, plus what it was drawn for. */
 interface StaticLayer {
   readonly key: string
@@ -65,6 +87,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
   const size = boardPixelSize(config, scale)
   const reducedMotion = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => false)
   const muted = useSyncExternalStore(subscribeMuted, isMuted, isMuted)
+  const fontsReady = useFontsReady()
 
   const labels: PocketLabels = useMemo(
     () => ({
@@ -95,7 +118,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     }
 
     // Static layer: rebuilt only when what it shows changes.
-    const key = `${pixelWidth}x${pixelHeight}|${labels.tiers.join()}|${labels.multipliers?.join() ?? ''}`
+    const key = `${pixelWidth}x${pixelHeight}|${labels.tiers.join()}|${labels.multipliers?.join() ?? ''}|${fontsReady}`
     if (staticLayer.current?.key !== key) {
       const layer = document.createElement('canvas')
       layer.width = pixelWidth
@@ -136,7 +159,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
       drawParticles(ctx, config, scale, particles)
     }
     drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable))
-  }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion])
+  }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion, fontsReady])
 
   // Sounds: chimes for balls that landed since the previous frame, a fanfare once all are down.
   const heard = useRef<{ result: RoundResult | null; tick: number }>({ result: null, tick: 0 })
