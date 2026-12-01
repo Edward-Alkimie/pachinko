@@ -132,7 +132,7 @@ Then play a round: see [Run → Play a round on testnet](#play-a-round-on-testne
    Under it, **Advanced: replay any seed** plays any seed and round id, on-chain or not.
 7. **Activity** (top of the page, `#activity`): every round on the deployment, read live from Sui and refreshed
    every 10 s: player, bet, status and payout. Click a round to see each of its transactions (bet, seed, result,
-   challenge, votes, slashed verifiers, payout) with Suiscan links and the player's net for the round (bet, payout,
+   challenge, each verifier's vote marked correct and earned or wrong and slashed, payout) with Suiscan links and the player's net for the round (bet, payout,
    and the challenge bond won or lost), or open it on **Verify**. **Mine** narrows it
    to the connected wallet's rounds and shows what they spent, received and netted.
 

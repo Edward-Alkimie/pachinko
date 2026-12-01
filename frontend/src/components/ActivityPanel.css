@@ -50,6 +50,8 @@
 /* Step rows share the round table's columns, so each value sits under its heading. */
 .activity-panel tr.step td { padding: 3px 8px; border-bottom: none; font-size: 0.85rem; color: #8a94a6; }
 .activity-panel tr.step td.label { padding-left: 28px; color: #e6e9ef; }
+.activity-panel tr.step td.good { color: #98c379; }
+.activity-panel tr.step td.bad { color: #e06c75; }
 .activity-panel tr.step-foot td { padding: 6px 8px 12px 28px; white-space: normal; }
 .activity-panel .player-net { margin: 0; font-size: 0.85rem; }
 .activity-panel .player-net .gain { color: #98c379; }

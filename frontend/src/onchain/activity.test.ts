@@ -58,41 +58,81 @@ describe('roundsFrom', () => {
     ])
   })
 
-  it('tracks a challenge settled by the committee in one transaction', () => {
-    const [round] = roundsFrom([
-      tx(PLAYER, created(R1, 1)),
-      tx(OPERATOR, seeded(R1), submitted(R1)),
-      tx(CHALLENGER, { name: 'Challenged', data: { round: R1, round_id: '1', challenger: CHALLENGER, bond: '7' } }),
+  /** Round #4 of the kiana deployment: honest operator, a cheating verifier voting first, two honest votes. */
+  it('marks each vote right or wrong once settled, with what the verifier earned or lost', () => {
+    const BOND = '10000000'
+    const TRUE = [1]
+    const LIE = [9]
+    const [cheater, honest1, honest2] = [id('c8'), id('94'), id('31')]
+    const voted = (voter: string, hash: number[]): RoundEvent => ({
+      name: 'Voted',
+      data: { round: R1, round_id: '1', voter, result_hash: hash },
+    })
+    const steps = (txs: ActivityTx[]) => roundsFrom(txs)[0]
+    const before = [
+      tx(PLAYER, created(R1, 4)),
       tx(OPERATOR, {
-        name: 'CommitteeSelected',
-        data: { round: R1, round_id: '1', committee: [id('51'), id('52'), id('53')], deadline_ms: '0' },
+        name: 'ResultSubmitted',
+        data: { round: R1, round_id: '1', operator: OPERATOR, outcomes: [], result_hash: TRUE, bond: BOND, deadline_ms: '0' },
       }),
+      tx(PLAYER, { name: 'Challenged', data: { round: R1, round_id: '1', challenger: PLAYER, bond: BOND } }),
+      tx(honest1, {
+        name: 'CommitteeSelected',
+        data: { round: R1, round_id: '1', committee: [honest1, cheater, honest2], deadline_ms: '0' },
+      }),
+      tx(cheater, voted(cheater, LIE)),
+    ]
+    // Still open: votes read against the operator's result.
+    expect(steps(before).steps.at(-1)).toMatchObject({ label: 'Verifier voted', detail: "doesn't match operator", tone: null })
+
+    const round = steps([
+      ...before,
+      tx(honest1, voted(honest1, TRUE)),
+      tx(
+        honest2,
+        voted(honest2, TRUE),
+        { name: 'VerifierSlashed', data: { verifier: cheater, amount: BOND } },
+        {
+          name: 'Resolved',
+          data: { round: R1, round_id: '1', operator_honest: true, winner: OPERATOR, award: '15000000', by_committee: true, result_hash: TRUE },
+        },
+        { name: 'Finalized', data: { round: R1, round_id: '1', player: PLAYER, payout: BOND, result_hash: TRUE } },
+      ),
     ])
-    expect(round).toMatchObject({ status: 'challenged', challenger: CHALLENGER, challengeBondMist: 7n })
-    const [settled] = roundsFrom([
+    expect(round.slashes).toEqual([{ verifier: cheater, amountMist: 10_000_000n }])
+    // Half the challenger's bond (0.005) + the slashed 0.01, split between the two correct voters.
+    expect(round.rewards).toEqual([
+      { verifier: honest1, amountMist: 7_500_000n },
+      { verifier: honest2, amountMist: 7_500_000n },
+    ])
+    expect(round.steps.slice(4).map((s) => [s.label, s.sender, s.detail, s.tone])).toEqual([
+      ['Verifier voted', cheater, '✗ wrong · slashed −0.0100', 'bad'],
+      ['Verifier voted', honest1, '✓ correct · earned +0.0075', 'good'],
+      ['Verifier voted', honest2, '✓ correct · earned +0.0075', 'good'],
+      ['Challenge failed', honest2, "challenger's bond lost", null],
+      ['Paid out', honest2, '0.0100', null],
+    ])
+    expect(walletTotals([round], honest1)).toMatchObject({ played: 0, receivedMist: 7_500_000n })
+    expect(walletTotals([round], cheater)).toMatchObject({ spentMist: 10_000_000n, netMist: -10_000_000n })
+  })
+
+  it("keeps a row for a verifier slashed for not voting (admin fallback), and pays no rewards", () => {
+    const round = roundsFrom([
       tx(PLAYER, created(R1, 1)),
       tx(CHALLENGER, { name: 'Challenged', data: { round: R1, round_id: '1', challenger: CHALLENGER, bond: '7' } }),
       tx(
-        id('52'),
-        { name: 'Voted', data: { round: R1, round_id: '1', voter: id('52'), result_hash: HASH } },
+        OPERATOR,
         { name: 'VerifierSlashed', data: { verifier: id('53'), amount: '10000000' } },
         {
           name: 'Resolved',
-          data: { round: R1, round_id: '1', operator_honest: false, winner: CHALLENGER, award: '9', by_committee: true, result_hash: HASH },
+          data: { round: R1, round_id: '1', operator_honest: false, winner: CHALLENGER, award: '14', by_committee: false, result_hash: HASH },
         },
         { name: 'Finalized', data: { round: R1, round_id: '1', player: PLAYER, payout: '0', result_hash: HASH } },
       ),
-    ])
-    expect(settled).toMatchObject({
-      status: 'paid',
-      returnedMist: 0n,
-      resolution: { operatorHonest: false, winner: CHALLENGER, awardMist: 9n },
-      slashes: [{ verifier: id('53'), amountMist: 10_000_000n }],
-    })
-    expect(settled.steps.slice(1).map((s) => [s.label, s.detail, s.subject])).toEqual([
-      ['Challenged', 'bond 0.0000', null],
-      ['Verifier voted', null, null],
-      ['Slashed', '−0.0100 stake', id('53')],
+    ])[0]
+    expect(round).toMatchObject({ status: 'paid', resolution: { operatorHonest: false, winner: CHALLENGER }, rewards: [] })
+    expect(round.steps.slice(2).map((s) => [s.label, s.detail, s.subject])).toEqual([
+      ['Verifier slashed', "didn't vote · −0.0100", id('53')],
       ['Challenge succeeded', "operator's bond lost", null],
       ['Paid out', '0.0000', null],
     ])

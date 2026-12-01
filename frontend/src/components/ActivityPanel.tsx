@@ -211,7 +211,7 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                           <Address value={s.subject ?? s.sender} wallet={wallet} />
                         </td>
                         <td />
-                        <td>{s.detail}</td>
+                        <td className={s.tone ?? undefined}>{s.detail}</td>
                         <td />
                         <td className="num">
                           <a className="mono" href={`${TESTNET_EXPLORER_TX}/${s.digest}`} target="_blank" rel="noreferrer" title={s.digest}>

@@ -236,7 +236,7 @@ App #activity ─▶ <ActivityPanel deployment client onVerify>
                     ▼
   roundsFrom(txs)  (frontend/onchain/activity.ts, pure) → RoundActivity per round, newest first:
     player · bet · status (waitingSeed / seeded / submitted / challenged / paid / refunded) · payout · steps
-    (incl. whose bond was lost, slashed verifiers) · playerNet (bet, payout / refund, bond won = award − own bond, or bond lost)
+    (each vote: ✓ correct · earned / ✗ wrong · slashed; whose bond was lost) · rewards · playerNet (bet, payout / refund, bond won = award − own bond, or bond lost)
                     │
      "Mine" (connected wallet): involves(round, wallet) → walletTotals (spent, received, net before gas)
                     ▼
@@ -314,7 +314,7 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `verdictOf` / `paidHash` / `parseRoute` / `routeHash` | onchain/verify.ts | (pure) round status + history + replay → verified / caught / upheld / unchallenged (wrong result, nobody challenged) / paidMismatch (wrong even after a challenge) / refunded / inProgress; the `#verify/<round>` and `#activity` routes | ✅ |
 | `ActivityPanel` | components/ActivityPanel.tsx | Activity view (Flow H): every round on the deployment, newest first (round, when, player, bet, status, payout); a row opens into its transactions (label, amount, sender or slashed verifier, time, Suiscan tx link) and the player's net with **Check this round on Verify** and the Round object link; **All rounds / Mine** (connected wallet) with its totals; Package / House links; Refresh | ✅ |
 | `useActivity` | hooks/useActivity.ts | `fetchActivity` on mount, then every 10 s after the saved cursor → `mergeActivity`; one read at a time; a failed read keeps what was shown; → `roundsFrom` | ✅ |
-| `roundsFrom` / `involves` / `walletTotals` / `timeAgo` | onchain/activity.ts | (pure) activity txs → `RoundActivity` per round (status, payout, challenge, resolution and by whom, committee, slashes, `playerNet`, steps); does a wallet take part; its spent / received / net (same lines as `settlement`, plus stake lost to a slash); `5 min ago` | ✅ |
+| `roundsFrom` / `involves` / `walletTotals` / `timeAgo` | onchain/activity.ts | (pure) activity txs → `RoundActivity` per round (status, payout, challenge, resolution and by whom, committee, slashes, `rewards` = (both bonds − award + slashed) ÷ correct voters, `playerNet`, steps with each vote's verdict); does a wallet take part; its spent / received / net (same lines as `settlement`, plus a verifier's slash or reward); `5 min ago` | ✅ |
 | `ONCHAIN` / `selectDeployment` | onchain/deployment.ts | `VITE_PACHINKO_DEPLOYMENT` → that `chain/src/deployments/*.json` (Vite glob), or off + reason | ✅ |
 | `getDAppKit` | onchain/dappKit.ts | dApp Kit instance for testnet (gRPC client, Slush web wallet), created on first use | ✅ |
 
