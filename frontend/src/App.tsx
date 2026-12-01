@@ -33,17 +33,21 @@ import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AuthPanel } from './components/AuthPanel'
+import { OmikujiCard } from './components/OmikujiCard'
 import { OnchainPanel } from './components/OnchainPanel'
+import { BallTray, LaunchHandle } from './components/PlayControls'
+import { WalletPanel } from './components/WalletPanel'
 import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
 import { formatSui, liveScore } from './game/effects'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
 import { payTableFor } from './game/payTable'
-import { tallyAt } from './game/playback'
+import { ballsLaunched, tallyAt } from './game/playback'
 import { useAuth } from './hooks/useAuth'
 import { BET_MIST } from './hooks/useOnchainRound'
 import { useRound, type RoundStatus } from './hooks/useRound'
+import { usePlayRound } from './hooks/usePlayRound'
 import { useStageScale } from './hooks/useStageScale'
 import { ONCHAIN } from './onchain/deployment'
 import { getDAppKit } from './onchain/dappKit'
@@ -108,6 +112,13 @@ function App() {
     async (seedHex: string, roundId: bigint) => (await start(seedHex, roundId))?.resultHash ?? null,
     [start],
   )
+  // The on-chain round, shared by the 打つ handle, the omikuji wallet card and OnchainPanel.
+  const play = usePlayRound(playReplay, reportClaim)
+  const handleReason = !ONCHAIN.enabled
+    ? ONCHAIN.reason
+    : play && !play.account
+      ? 'Connect a wallet to play.'
+      : null
 
   const claim = state.seedHex && state.roundId !== null ? (claims[claimKey(state.seedHex, state.roundId)] ?? null) : null
   const tally = result
@@ -116,6 +127,8 @@ function App() {
   // The topper's win display: what the landed balls pay so far, from the House's pay table.
   const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE).winMist : 0n
   const win = PAY_TABLE && winMist !== null ? formatSui(winMist) : '—'
+  const ballsTotal = CONFIG.timing.ballsPerRound
+  const trayLeft = result ? ballsTotal - ballsLaunched(tick, CONFIG.timing) : ballsTotal
 
   const layout = useStageScale()
   const onActivity = route.view === 'activity'
@@ -200,12 +213,28 @@ function App() {
               </figcaption>
             </figure>
           </div>
+          <div className="controls" hidden={route.view !== 'play'}>
+            <BallTray left={trayLeft} total={ballsTotal} />
+            <LaunchHandle
+              onPlay={() => void play?.play()}
+              betLabel={`${Number(BET_MIST) / 1e9} SUI`}
+              disabled={!play || !play.account || play.busy}
+              busy={play?.busy ?? false}
+              keyboard={route.view === 'play'}
+              reason={handleReason}
+            />
+          </div>
         </section>
 
         <aside className="col left" hidden={onActivity}>
           <div className="col-stack" hidden={route.view !== 'play'}>
             <AuthPanel state={authState} {...authActions} />
-            <OnchainPanel onSeed={playReplay} onClaim={reportClaim} />
+            <OmikujiCard
+              wallet={play ? <WalletPanel dAppKit={play.dAppKit} /> : null}
+              betMist={BET_MIST}
+              settlement={play?.settlement ?? null}
+            />
+            <OnchainPanel round={play} />
           </div>
           {route.view === 'verify' &&
             (verify ? (

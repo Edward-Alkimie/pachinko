@@ -25,6 +25,18 @@ export function frameIndexAt(tick: number, recordEvery: number, frameCount: numb
   return Math.min(index, frameCount - 1)
 }
 
+/**
+ * Balls launched by `tick`: ball i is created at tick i · launchIntervalTicks (physics seed.ts),
+ * capped at the round size. 0 before the round starts (tick < 0).
+ */
+export function ballsLaunched(
+  tick: number,
+  timing: { readonly launchIntervalTicks: number; readonly ballsPerRound: number },
+): number {
+  if (tick < 0) return 0
+  return Math.min(timing.ballsPerRound, Math.floor(tick / timing.launchIntervalTicks) + 1)
+}
+
 export interface Tally {
   /** Number of balls in each pocket so far. */
   readonly perPocket: readonly number[]

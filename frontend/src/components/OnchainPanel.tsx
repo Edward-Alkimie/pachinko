@@ -1,5 +1,6 @@
 /**
- * On-chain play: connect a Sui wallet, bet with one signature, and follow the round on testnet.
+ * On-chain play: follow the round bet from the Sakura 打つ handle on testnet. The round itself lives in
+ * `usePlayRound` (App), shared with the handle and the omikuji wallet card; this panel shows its progress.
  * The operator (physics-service) draws the seed, submits and finalizes; once the seed is on-chain,
  * `onSeed` plays it with the normal board animation. Nothing from the chain is shown while the balls
  * are still falling (`stageOf`). After that the panel compares the submitted result with the page's
@@ -11,38 +12,31 @@
  * deadline, the player can take the bet back. Off unless a deployment is configured.
  */
 import { useEffect, useState } from 'react'
-import { useCurrentAccount } from '@mysten/dapp-kit-react'
-import { TESTNET_EXPLORER_OBJECT, TESTNET_EXPLORER_TX, type Deployment } from '@pachinko/chain'
+import { TESTNET_EXPLORER_OBJECT, TESTNET_EXPLORER_TX } from '@pachinko/chain'
 import {
   BET_MIST,
   canRefund,
   committeeVotes,
   replayCheck,
   settledCheck,
-  stageOf,
-  useOnchainRound,
   type CommitteeVote,
   type OnchainStage,
   type SettledCheck,
 } from '../hooks/useOnchainRound'
+import type { PlayRound } from '../hooks/usePlayRound'
 import { ONCHAIN } from '../onchain/deployment'
-import { settlement } from '../onchain/settlement'
-import { getDAppKit } from '../onchain/dappKit'
 import { ReplayCommand } from './CopyValue'
 import { ResultHashes } from './ResultHashes'
 import { RoundSteps } from './RoundSteps'
-import { WalletPanel } from './WalletPanel'
 import './OnchainPanel.css'
 
 interface Props {
-  /** Plays a round on the board from its seed; resolves with the replay's result hash. */
-  readonly onSeed: (seedHex: string, roundId: bigint) => Promise<string | null>
-  /** Passes on the operator's claimed outcomes once they are on-chain (shown next to the board's counts). */
-  readonly onClaim: (seedHex: string, roundId: bigint, outcomes: readonly number[]) => void
+  /** The page's on-chain round (null when no deployment is configured). */
+  readonly round: PlayRound | null
 }
 
 const STAGE_TEXT: Record<OnchainStage, string> = {
-  idle: 'Bet, and the round plays on the board. The operator then reports the result, and you check it against the board.',
+  idle: 'Pull 打つ to bet, and the round plays on the board. The operator then reports the result, and you check it against the board.',
   signing: 'Confirm the bet in your wallet…',
   waitingSeed: 'Bet locked. Waiting for Sui to draw the random seed…',
   playing: 'Seed drawn on-chain. Your round is playing on the board…',
@@ -60,8 +54,6 @@ const VOTE_TEXT: Record<CommitteeVote, string> = {
   differsFromOperator: "voted ✗ doesn't match the operator's result",
 }
 
-const IDLE: readonly OnchainStage[] = ['idle', 'final', 'refunded', 'error']
-
 const CHECK_TEXT: Record<Exclude<SettledCheck, null>, string> = {
   match: "✓ The operator's result matches the board.",
   mismatch: "✗ The operator's result does not match the board.",
@@ -78,12 +70,6 @@ function sui(mist: bigint): string {
   return `${Number(mist) / 1e9} SUI`
 }
 
-/** `+0.01 SUI` / `−0.01 SUI` (a zero shows as `0 SUI`). */
-function signedSui(mist: bigint): string {
-  if (mist === 0n) return sui(0n)
-  return mist > 0n ? `+${sui(mist)}` : `−${sui(-mist)}`
-}
-
 function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`
 }
@@ -92,28 +78,20 @@ function clockTime(ms: number): string {
   return new Date(ms).toLocaleTimeString()
 }
 
-export function OnchainPanel({ onSeed, onClaim }: Props) {
-  if (!ONCHAIN.enabled) {
-    return <section className="onchain-panel off">{ONCHAIN.reason}</section>
+export function OnchainPanel({ round }: Props) {
+  if (!round) {
+    return <section className="onchain-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
   }
-  return <ConnectedPanel name={ONCHAIN.name} deployment={ONCHAIN.deployment} onSeed={onSeed} onClaim={onClaim} />
+  return <ConnectedPanel round={round} />
 }
 
-function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: string; deployment: Deployment }) {
-  const dAppKit = getDAppKit()
-  const account = useCurrentAccount({ dAppKit })
-  const { state, play, challenge, refund, replayAgain } = useOnchainRound(deployment, dAppKit, onSeed)
-  const { seedHex, roundId, submittedOutcomes } = state
-  useEffect(() => {
-    if (seedHex && roundId !== null && submittedOutcomes) onClaim(seedHex, roundId, submittedOutcomes)
-  }, [seedHex, roundId, submittedOutcomes, onClaim])
-  const stage = stageOf(state)
-  const busy = !IDLE.includes(stage)
+function ConnectedPanel({ round }: { readonly round: PlayRound }) {
+  const { state, challenge, refund, replayAgain, stage, name, bondMist } = round
+  const account = round.account === null ? null : { address: round.account }
   // Chain results stay hidden while the board is playing (stage 'playing').
   const check = stage === 'playing' ? null : replayCheck(state)
   // Once the round is final, the check says what paid out (no lingering ✗ after an overturn).
   const shownCheck = settledCheck(check, stage === 'final', state.resolution)
-  const bondMist = BigInt(deployment.house.challengerBondMist)
   // A one-second clock while the challenge window runs, for the countdown.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -127,16 +105,10 @@ function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: s
   // Anyone may challenge while the window is open; the check only tells the player how risky it is.
   const showChallenge = stage === 'verifying' && !state.challengeDigest
   const refundable = stage === 'waitingResult' && canRefund(state, Date.now())
-  const finished = stage === 'final' || stage === 'refunded'
-  const result = finished ? settlement(state, account?.address ?? null, BET_MIST, bondMist) : null
 
   return (
     <section className="onchain-panel" aria-label="On-chain play">
       <p className="deployment">Sui testnet · deployment {name}</p>
-      <WalletPanel dAppKit={dAppKit} />
-      <button className="start" onClick={() => void play()} disabled={!account || busy}>
-        Play on-chain ({sui(BET_MIST)})
-      </button>
       <RoundSteps stage={stage} challenged={state.dispute !== null || state.resolution !== null} />
       <p className="status" aria-live="polite">
         {state.error ?? STAGE_TEXT[stage]}
@@ -263,23 +235,6 @@ function ConnectedPanel({ name, deployment, onSeed, onClaim }: Props & { name: s
             </>
           )}
         </dl>
-      )}
-      {result && <p className="section-title">Your wallet this round</p>}
-      {result && (
-        <table className="settlement" aria-label="Your wallet this round">
-          <tbody>
-            {result.lines.map((line) => (
-              <tr key={line.label}>
-                <th scope="row">{line.label}</th>
-                <td>{signedSui(line.mist)}</td>
-              </tr>
-            ))}
-            <tr className={`net ${result.netMist < 0n ? 'loss' : 'gain'}`}>
-              <th scope="row">Net</th>
-              <td>{signedSui(result.netMist)}</td>
-            </tr>
-          </tbody>
-        </table>
       )}
     </section>
   )

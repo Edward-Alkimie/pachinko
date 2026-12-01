@@ -1,0 +1,62 @@
+/* おみくじ wallet card (from sakura-pachinko/src/style.css: .omikuji) */
+.omikuji {
+  position: relative;
+  background: var(--washi);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  box-shadow: 6px 6px 0 0 #0e0a14;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-j);
+}
+.omikuji-tab {
+  position: absolute;
+  right: 16px;
+  top: -3px;
+  width: 26px;
+  height: 40px;
+  background: var(--ver);
+  border: 3px solid var(--ink);
+}
+.omikuji h2 { margin: 0 0 4px; font-size: 20px; font-weight: 400; color: var(--ver-d); }
+
+/* The wallet connection (WalletPanel) on paper */
+.omikuji .wallet-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.omikuji .wallet-row a { font: 20px var(--font-v); color: var(--wood-d); }
+.omikuji .wallet-actions { display: flex; gap: 12px; }
+.omikuji .wallets { display: grid; gap: 6px; }
+.omikuji .wallets button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 15px var(--font-j);
+  color: var(--ink);
+  background: #fffaf0;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  min-height: 40px;
+}
+.omikuji .wallets button:hover:not(:disabled) { background: #fbe7dc; }
+.omikuji button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 28px;
+  font-size: 14px;
+  color: var(--wood-d);
+  text-decoration: underline;
+}
+.omikuji button.link:hover:not(:disabled) { background: none; color: var(--ver-d); }
+.omikuji .hint { margin: 0; font-size: 14px; line-height: 1.4; color: var(--wood-d); }
+.omikuji .error { margin: 0; font-size: 14px; color: #7a1a10; }
+
+.omikuji-lines { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.omikuji-lines th { text-align: left; font-weight: 400; font-size: 16px; padding: 2px 0; }
+.omikuji-lines td { text-align: right; font: 22px var(--font-v); padding: 2px 0; }
+.omikuji-lines tr.net th,
+.omikuji-lines tr.net td { border-top: 3px dashed var(--wood); padding-top: 8px; color: var(--ver-d); }
+.omikuji-lines tr.net td { font-size: 26px; }
+.omikuji-lines tr.net.gain td { color: #2f6a3a; }

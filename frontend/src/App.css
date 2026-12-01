@@ -29,7 +29,7 @@
 .viewport.scaled .stage {
   width: 1920px;
   height: 1080px;
-  padding: 28px 48px;
+  padding: 20px 48px;
   box-sizing: border-box;
   transform-origin: center center;
   background-size: 1920px 1080px;
@@ -121,6 +121,12 @@
 .board { margin: 0; display: grid; gap: 8px; align-content: start; max-width: 100%; min-height: 0; }
 .board figcaption { color: #ffd9c8; font-size: 12px; line-height: 1.4; max-width: 520px; }
 .board figcaption strong { color: var(--gold-l); font-weight: 400; }
+/* Under the cabinet: ball tray + 打つ handle (Play view only) */
+.controls { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+/* The scaled stage has no room for the board caption under the cabinet (the stacked page keeps it). */
+.viewport.scaled .board figcaption { display: none; }
+.viewport.scaled .cabinet-body { padding: 12px 40px; }
+
 .pachinko-canvas {
   display: block;
   max-width: 100%;
@@ -161,6 +167,8 @@
 .viewport.stacked .cabinet-body { padding: 12px 28px; }
 .viewport.stacked .lantern.l { left: 5px; }
 .viewport.stacked .lantern.r { right: 5px; }
+.viewport.stacked .controls { flex-wrap: wrap; }
+.viewport.stacked .tray { flex-basis: 220px; }
 .viewport.stacked .lamp { font-size: 20px; }
 .viewport.stacked .lamp-mid { font-size: 14px; }
 

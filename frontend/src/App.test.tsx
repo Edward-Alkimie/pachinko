@@ -90,6 +90,16 @@ describe('App', () => {
     expect(window.location.hash).toBe('')
   })
 
+  it('has the launch handle and a full ball tray on the Play view (disabled without a wallet)', () => {
+    stubCanvas()
+    render(<App />)
+    const handle = screen.getByRole('button', { name: /打つ/ }) as HTMLButtonElement
+    expect(handle.disabled).toBe(true)
+    expect(screen.getByText('100/100')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '検証 VERIFY' }))
+    expect(screen.queryByRole('button', { name: /打つ/ })).toBeNull()
+  })
+
   it('opens the view named in the address bar', () => {
     stubCanvas()
     window.history.replaceState(null, '', '#activity')

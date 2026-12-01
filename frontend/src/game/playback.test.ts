@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { countOutcomes, frameIndexAt, tallyAt, tickAt } from './playback'
+import { DEFAULT_CONFIG } from '@pachinko/physics'
+import { ballsLaunched, countOutcomes, frameIndexAt, tallyAt, tickAt } from './playback'
+
+describe('ballsLaunched', () => {
+  const timing = DEFAULT_CONFIG.timing // one ball every 12 ticks, 100 balls
+
+  it('launches ball i at tick i × launchIntervalTicks (physics seed.ts)', () => {
+    expect(ballsLaunched(0, timing)).toBe(1)
+    expect(ballsLaunched(11, timing)).toBe(1)
+    expect(ballsLaunched(12, timing)).toBe(2)
+    expect(ballsLaunched(99 * 12 - 1, timing)).toBe(99)
+  })
+
+  it('stops at the round size', () => {
+    expect(ballsLaunched(99 * 12, timing)).toBe(100)
+    expect(ballsLaunched(10_000, timing)).toBe(100)
+  })
+
+  it('is 0 before the first tick', () => {
+    expect(ballsLaunched(-1, timing)).toBe(0)
+  })
+})
 
 describe('tickAt', () => {
   it('converts elapsed milliseconds to a simulation tick at 120 Hz', () => {
