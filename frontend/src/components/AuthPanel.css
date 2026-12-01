@@ -1,0 +1,79 @@
+/* 絵馬 ema sign-in plaque (from sakura-pachinko/src/style.css: .ema) */
+.auth-panel.ema {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #d8b07a;
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  /* Pentagon top: the plaque's roof */
+  clip-path: polygon(0 40px, 50% 0, 100% 40px, 100% 100%, 0 100%);
+  padding: 56px 34px 26px;
+  box-shadow: inset 0 -8px 0 0 #b08850;
+  font-family: var(--font-j);
+}
+/* clip-path hides the border on the roof edges: redraw them as ink lines */
+.auth-panel.ema::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 3px), var(--ink) calc(50% - 3px), var(--ink) 50%, transparent 50%) left top / 50% 40px no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 3px), var(--ink) calc(50% - 3px), var(--ink) 50%, transparent 50%) right top / 50% 40px no-repeat;
+  pointer-events: none;
+}
+.ema-knot {
+  position: absolute;
+  left: 50%;
+  top: 20px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: var(--ver);
+  border: 3px solid var(--ink);
+}
+.auth-panel.ema h2 { margin: 0 0 4px; text-align: center; font-size: 22px; font-weight: 400; }
+.auth-panel.ema h2 strong { font-weight: 400; color: var(--ver-d); }
+.auth-panel.ema label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--wood-d); }
+.auth-panel.ema input {
+  height: 42px;
+  box-sizing: border-box;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--washi);
+  padding: 0 10px;
+  font: 22px var(--font-v);
+  color: var(--ink);
+  min-width: 0;
+}
+.auth-panel.ema input:focus { outline: 3px solid var(--ver); outline-offset: 1px; }
+.stage .auth-panel.ema button.red-btn {
+  margin-top: 6px;
+  font: 17px var(--font-j);
+  color: var(--gold-l);
+  background: var(--ver);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 0 4px 0 0 var(--ink);
+  min-height: 46px;
+}
+.stage .auth-panel.ema button.red-btn:hover:not(:disabled) { background: #e85a3e; }
+.stage .auth-panel.ema button.link {
+  align-self: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 28px;
+  font: 14px var(--font-j);
+  color: var(--wood-d);
+  text-decoration: underline;
+}
+.stage .auth-panel.ema button.link:hover:not(:disabled) { background: none; color: var(--ver-d); }
+.auth-panel.ema .error,
+.auth-panel.ema .field-error { margin: 0; font-size: 14px; color: #7a1a10; }
+.auth-panel.ema .ema-note { margin: 0; text-align: center; color: var(--wood-d); }
+
+/* Signed in (or checking): a smaller plaque */
+.auth-panel.ema.signed-in { padding: 50px 24px 16px; gap: 4px; }
+.auth-panel.ema.signed-in h2 { font-size: 18px; }

@@ -47,6 +47,13 @@ describe('AuthPanel', () => {
     expect(login).toHaveBeenCalledWith('kevin', 'pw') // username trimmed, password not
   })
 
+  it('is an ema plaque titled for its mode', () => {
+    renderPanel()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('絵馬 · log in')
+    fireEvent.click(screen.getByRole('button', { name: 'Need an account? Register' }))
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('絵馬 · register')
+  })
+
   it('switches to registration mode', () => {
     const { register, clearError } = renderPanel()
     fireEvent.click(screen.getByRole('button', { name: 'Need an account? Register' }))
@@ -79,6 +86,7 @@ describe('AuthPanel', () => {
   it('shows the signed-in user and logs out', () => {
     const { logout } = renderPanel({ status: 'authenticated', user: { id: 1, username: 'kevin' } })
     expect(screen.getByText('kevin')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('絵馬 · signed in as kevin')
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
     expect(logout).toHaveBeenCalled()
   })
