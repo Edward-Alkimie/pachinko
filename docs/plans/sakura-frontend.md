@@ -14,6 +14,24 @@ existing wallet / bet / operator / verifier flow. Everything must keep working e
   This conflicts with the unmerged `origin/chore/remove-django` branch. Agree with the team before merging.
 - Keep the Activity tab, restyled as a third page.
 
+**Status (2026-12-01): all steps done** on branch `feat/sakura-skin`.
+
+| Step | Commit |
+|---|---|
+| 1 Theme and cabinet shell | `278fb17` |
+| 2 Board drawing | `c0651d2` |
+| 3 Play controls (打つ handle, tray, omikuji) | `7c35de2` (a real testnet round played from the handle) |
+| 4 Verify: replay controls · scroll, checklist, seal, your rounds | `4925ac3` · `b879bf6` |
+| 5 Activity ledger | `95a67fc` |
+| 6 Leaderboard design ([`leaderboard.md`](leaderboard.md)) | `ae91c78` |
+| 7 Wallet link backend · 番付 + link UI | `37fcbec` · `843d090` |
+| 8 Ema sign-in | `243f722` |
+| 9 End-to-end | all suites green: physics 55, chain 18, frontend 208, physics-service 59, Django 31; build clean |
+| 10 Docs | ARCHITECTURE.md, SPEC.md §5/§6, CODEMAPS/frontend.md, README |
+
+Running everything: Django (`backend/`, after `manage.py migrate`), `npm run dev:physics-service` (wallet
+linking), `npm run operator` (restart it after a redeploy: it reads the deployment file at start), `npm run dev`.
+
 **Out of scope for every step:** changing `physics/`, `physics-service/`, the seed derivation, the
 contracts, or payout values; adopting Sakura's physics engine.
 
