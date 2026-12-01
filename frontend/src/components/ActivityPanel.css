@@ -1,59 +1,110 @@
-/* Activity view: full-width card with the rounds table; rows open into their transactions. */
+/* 活動 Activity view: a washi ledger (Sakura theme) with the rounds table; rows open into their transactions. */
 .activity-panel {
+  position: relative;
   display: grid;
   gap: 12px;
   width: 100%;
-  max-width: 980px;
-  background: #18202e;
-  border-radius: 8px;
-  padding: 16px;
-  font-size: 0.9rem;
+  box-sizing: border-box;
+  background: var(--washi);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 8px #e8dcbc, 6px 6px 0 0 #0e0a14;
+  padding: 30px 26px 22px;
+  font: 14px var(--font-j);
+  margin-top: 10px;
 }
+/* Wooden rod across the top, like the scrolls */
+.activity-panel::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  top: -12px;
+  height: 16px;
+  background: var(--wood-d);
+  border: 3px solid var(--ink);
+}
+.viewport.scaled .activity-panel { max-height: 100%; overflow-y: auto; align-content: start; }
+.activity-panel.off { color: var(--wood-d); }
+
 .activity-panel > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.activity-panel h2 { margin: 0 0 4px; font-size: 1rem; }
-.activity-panel .hint { margin: 0; color: #8a94a6; }
-.activity-panel .hint.updated { font-size: 0.8rem; }
-.activity-panel .error { margin: 0; color: #e06c75; }
-.activity-panel .muted { color: #8a94a6; }
-.activity-panel a { color: #88c0d0; }
+.activity-panel h2 { margin: 0 0 4px; font-size: 26px; font-weight: 400; color: var(--ver-d); }
+.activity-panel .hint { margin: 0; color: var(--wood-d); }
+.activity-panel .hint.updated { font-size: 12px; }
+.activity-panel .error { margin: 0; color: var(--ver-d); }
+.activity-panel .muted { color: #9a8a6a; }
+.activity-panel a { color: var(--ver-d); }
+.activity-panel .mono { font: 17px var(--font-v); }
+
+/* All / Mine as wood tabs (like the main tabs); Refresh as a quiet link */
 .activity-panel .controls { display: flex; align-items: center; gap: 12px; }
-.activity-panel .filter { display: flex; }
-.activity-panel .filter button { padding: 6px 14px; border-radius: 0; }
-.activity-panel .filter button:first-child { border-radius: 8px 0 0 8px; }
-.activity-panel .filter button:last-child { border-radius: 0 8px 8px 0; border-left: none; }
-.activity-panel .filter button[aria-pressed='true'] { background: #3a4558; border-color: #88c0d0; }
-.activity-panel button.link { background: none; border: none; padding: 0; color: #88c0d0; text-decoration: underline; }
-.activity-panel button.link:hover:not(:disabled) { background: none; color: #e6e9ef; }
+.activity-panel .filter { display: flex; gap: 6px; }
+.stage .activity-panel .filter button {
+  font: 14px var(--font-j);
+  color: var(--washi);
+  background: var(--wood);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  padding: 4px 14px;
+  box-shadow: 0 3px 0 0 var(--ink);
+}
+.stage .activity-panel .filter button:hover:not(:disabled) { background: var(--wood-d); }
+.stage .activity-panel .filter button[aria-pressed='true'] { color: var(--ink); background: var(--gold); }
+.stage .activity-panel button.link { background: none; border: none; padding: 0; color: var(--wood-d); text-decoration: underline; }
+.stage .activity-panel button.link:hover:not(:disabled) { background: none; color: var(--ver-d); }
 
-.activity-panel .totals { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 10px 12px; background: #0f1520; border-radius: 6px; }
-.activity-panel .totals dt { color: #8a94a6; font-size: 0.75rem; }
-.activity-panel .totals dd { margin: 0; font-variant-numeric: tabular-nums; }
-.activity-panel .totals .gain { color: #98c379; }
-.activity-panel .totals .loss { color: #e06c75; }
+/* Totals: a black LCD strip with gold digits */
+.activity-panel .totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 10px 16px;
+  background: #120e1e;
+  border: 3px solid var(--ink);
+  outline: 2px solid var(--gold);
+  outline-offset: -5px;
+}
+.activity-panel .totals dt { color: #c9a878; font-size: 12px; }
+.activity-panel .totals dd { margin: 0; font: 24px var(--font-v); color: var(--gold); }
+.activity-panel .totals .gain { color: #5fdf7a; }
+.activity-panel .totals .loss { color: #ff6a4a; }
 
+/* The ledger */
 .activity-panel .table-wrap { overflow-x: auto; }
 .activity-panel table { width: 100%; border-collapse: collapse; }
-.activity-panel th { text-align: left; color: #8a94a6; font-weight: 500; font-size: 0.8rem; padding: 6px 8px; border-bottom: 1px solid #2c3850; }
-.activity-panel td { padding: 6px 8px; border-bottom: 1px solid #222b3b; white-space: nowrap; }
-.activity-panel .num { text-align: right; font-variant-numeric: tabular-nums; }
-.activity-panel tbody.open > tr:first-child td { background: #1e2838; border-bottom: none; }
-.activity-panel .row-toggle { background: none; border: none; padding: 0; color: #e5c07b; font-weight: 600; }
-.activity-panel .row-toggle:hover:not(:disabled) { background: none; color: #ffd36b; }
+.activity-panel th { text-align: left; color: var(--wood-d); font-weight: 400; font-size: 13px; padding: 6px 8px; border-bottom: 3px solid var(--ink); }
+.activity-panel td { padding: 6px 8px; border-bottom: 1px dashed #c8b48a; white-space: nowrap; }
+.activity-panel .num { text-align: right; font: 19px var(--font-v); }
+.activity-panel th.num { font: 13px var(--font-j); }
+.activity-panel tbody.open > tr:first-child td { background: #fbe7dc; border-bottom: none; }
+.stage .activity-panel .row-toggle { background: none; border: none; padding: 0; font: 20px var(--font-v); color: var(--ver-d); }
+.stage .activity-panel .row-toggle:hover:not(:disabled) { background: none; color: var(--ver); }
 
-.activity-panel .status { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: #2c3850; }
-.activity-panel .status.paid { background: #23361f; color: #98c379; }
-.activity-panel .status.refunded { background: #3a3220; color: #e5c07b; }
-.activity-panel .status.challenged { background: #3d2226; color: #e06c75; }
-.activity-panel .status.submitted { background: #24304a; color: #88c0d0; }
+/* Status stamps */
+.activity-panel .status {
+  display: inline-block;
+  font-size: 12px;
+  padding: 1px 8px;
+  border: 2px solid currentColor;
+  color: var(--wood-d);
+  background: transparent;
+}
+.activity-panel .status.paid { color: #2f6a3a; }
+.activity-panel .status.refunded { color: #a87a28; }
+.activity-panel .status.challenged { color: var(--ver); }
+.activity-panel .status.submitted { color: #34497f; }
 
-.activity-panel tbody.open td { background: #1e2838; }
+/* An open round's transactions, on lighter paper */
+.activity-panel tbody.open td { background: #fffaf0; }
 /* Step rows share the round table's columns, so each value sits under its heading. */
-.activity-panel tr.step td { padding: 3px 8px; border-bottom: none; font-size: 0.85rem; color: #8a94a6; }
-.activity-panel tr.step td.label { padding-left: 28px; color: #e6e9ef; }
-.activity-panel tr.step td.good { color: #98c379; }
-.activity-panel tr.step td.bad { color: #e06c75; }
-.activity-panel tr.step-foot td { padding: 6px 8px 12px 28px; white-space: normal; }
-.activity-panel .player-net { margin: 0; font-size: 0.85rem; }
-.activity-panel .player-net .gain { color: #98c379; }
-.activity-panel .player-net .loss { color: #e06c75; }
-.activity-panel .round-links { display: flex; gap: 16px; margin: 6px 0 0; font-size: 0.85rem; }
+.activity-panel tr.step td { padding: 3px 8px; border-bottom: none; font-size: 13px; color: var(--wood-d); }
+.activity-panel tr.step td.num { font-size: 17px; }
+.activity-panel tr.step td.label { padding-left: 28px; color: var(--ink); }
+.activity-panel tr.step td.good { color: #2f6a3a; }
+.activity-panel tr.step td.bad { color: var(--ver-d); }
+.activity-panel tr.step-foot td { padding: 6px 8px 12px 28px; white-space: normal; border-bottom: 1px dashed #c8b48a; }
+.activity-panel .player-net { margin: 0; font-size: 13px; }
+.activity-panel .player-net .gain { color: #2f6a3a; }
+.activity-panel .player-net .loss { color: var(--ver-d); }
+.activity-panel .round-links { display: flex; gap: 16px; margin: 6px 0 0; font-size: 13px; }

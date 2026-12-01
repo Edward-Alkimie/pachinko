@@ -55,6 +55,7 @@ describe('ActivityPanel', () => {
     const onVerify = vi.fn()
     render(<ActivityPanel deployment={DEPLOYMENT} client={CLIENT} onVerify={onVerify} />)
 
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('活動 · on-chain activity')
     const toggles = await screen.findAllByRole('button', { name: /#\d/ })
     expect(toggles.map((b) => b.textContent)).toEqual(['▸ #2', '▸ #1'])
     expect(screen.getByText('Paid')).toBeTruthy()
