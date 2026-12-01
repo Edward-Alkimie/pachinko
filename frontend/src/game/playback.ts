@@ -15,6 +15,23 @@ export function tickAt(elapsedMs: number, tickHz: number): number {
 }
 
 /**
+ * The replay clock: `baseTick` was showing at real time `baseMs`; from there the tick advances at
+ * `speed` × tickHz per second, or stands still while paused. Speed, pause and seek just re-anchor it.
+ */
+export interface PlaybackClock {
+  readonly baseTick: number
+  readonly baseMs: number
+  readonly speed: number
+  readonly paused: boolean
+}
+
+/** The tick the clock shows at real time `nowMs` (rounded down). */
+export function clockTickAt(clock: PlaybackClock, nowMs: number, tickHz: number): number {
+  if (clock.paused) return clock.baseTick
+  return clock.baseTick + tickAt((nowMs - clock.baseMs) * clock.speed, tickHz)
+}
+
+/**
  * Index of the frame to show at `tick`.
  * runRound records frame i right after tick (i + 1) · recordEvery, so before
  * the first recording there's nothing to show yet → -1.

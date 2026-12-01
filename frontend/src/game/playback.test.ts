@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
-import { ballsLaunched, countOutcomes, frameIndexAt, tallyAt, tickAt } from './playback'
+import { ballsLaunched, clockTickAt, countOutcomes, frameIndexAt, tallyAt, tickAt } from './playback'
+
+describe('clockTickAt', () => {
+  const clock = { baseTick: 100, baseMs: 5_000, speed: 1, paused: false }
+
+  it('counts ticks from the anchor at the clock speed (120 Hz)', () => {
+    expect(clockTickAt(clock, 5_000, 120)).toBe(100)
+    expect(clockTickAt(clock, 6_000, 120)).toBe(220)
+    expect(clockTickAt({ ...clock, speed: 4 }, 6_000, 120)).toBe(580)
+    expect(clockTickAt({ ...clock, speed: 16 }, 5_500, 120)).toBe(1060)
+  })
+
+  it('stands still while paused', () => {
+    expect(clockTickAt({ ...clock, paused: true }, 60_000, 120)).toBe(100)
+  })
+})
 
 describe('ballsLaunched', () => {
   const timing = DEFAULT_CONFIG.timing // one ball every 12 ticks, 100 balls

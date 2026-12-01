@@ -36,6 +36,7 @@ import { AuthPanel } from './components/AuthPanel'
 import { OmikujiCard } from './components/OmikujiCard'
 import { OnchainPanel } from './components/OnchainPanel'
 import { BallTray, LaunchHandle } from './components/PlayControls'
+import { ReplayBar } from './components/ReplayBar'
 import { WalletPanel } from './components/WalletPanel'
 import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
@@ -102,7 +103,7 @@ function App() {
     const key = claimKey(seedHex, roundId)
     setClaims((c) => (c[key] ? c : { ...c, [key]: outcomes }))
   }, [])
-  const { state, start } = useRound(CONFIG)
+  const { state, start, controls: replay } = useRound(CONFIG)
   const { result, tick, status } = state
   const isBusy = status === 'simulating'
   const playSeed = useCallback((seedHex: string, roundId: bigint) => void start(seedHex, roundId), [start])
@@ -222,6 +223,16 @@ function App() {
               busy={play?.busy ?? false}
               keyboard={route.view === 'play'}
               reason={handleReason}
+            />
+          </div>
+          <div className="controls" hidden={route.view !== 'verify'}>
+            <ReplayBar
+              controls={replay}
+              tick={tick}
+              endTick={result?.endTick ?? null}
+              tickHz={CONFIG.timing.tickHz}
+              paused={state.paused}
+              speed={state.speed}
             />
           </div>
         </section>

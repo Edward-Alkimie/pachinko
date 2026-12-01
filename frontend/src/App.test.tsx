@@ -98,6 +98,8 @@ describe('App', () => {
     expect(screen.getByText('100/100')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '検証 VERIFY' }))
     expect(screen.queryByRole('button', { name: /打つ/ })).toBeNull()
+    // Verify has the replay bar in the tray instead, off until a round is on the board.
+    expect((screen.getByLabelText('Replay position') as HTMLInputElement).disabled).toBe(true)
   })
 
   it('opens the view named in the address bar', () => {
