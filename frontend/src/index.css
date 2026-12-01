@@ -1,11 +1,27 @@
+/* Sakura theme tokens (from sakura-pachinko/src/style.css). */
 :root {
+  --ver: #d9452b;        /* vermilion: cabinet, buttons */
+  --ver-d: #a8301e;
+  --gold: #e8b84a;
+  --gold-d: #a87a28;
+  --gold-l: #fff0b0;
+  --ink: #1a1414;
+  --ink-card: #1b1622;   /* panel cards until each panel gets its own Sakura paper (later steps) */
+  --washi: #f4ecd8;      /* paper */
+  --wood: #8a5a3a;
+  --wood-d: #5a3a22;
+  --sakura: #f4b6c2;
+  --night: #0e1024;
+  --font-j: 'DotGothic16', ui-monospace, monospace;
+  --font-v: 'VT323', ui-monospace, monospace;
+
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: #e6e9ef;
-  background: #0b0f17;
+  background: var(--night);
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: #0b0f17;
+  background: var(--night);
 }

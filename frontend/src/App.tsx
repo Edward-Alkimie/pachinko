@@ -23,6 +23,11 @@
  *
  * Activity (`#activity`) lists every round on the deployment from the chain (ActivityPanel), full width;
  * the board is hidden there but stays mounted, and each round links to the Verify view.
+ *
+ * Look: the Sakura cabinet (sakura-pachinko/ prototype). A 1920×1080 stage scaled to the window
+ * (useStageScale) with the view's panels on the left, the cabinet (topper with the win display, red
+ * body with lanterns, the board) in the middle and the round result on the right. Narrow windows get
+ * the same blocks stacked in one column.
  */
 import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
@@ -32,12 +37,14 @@ import { OnchainPanel } from './components/OnchainPanel'
 import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
+import { formatSui, liveScore } from './game/effects'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
 import { payTableFor } from './game/payTable'
 import { tallyAt } from './game/playback'
 import { useAuth } from './hooks/useAuth'
 import { BET_MIST } from './hooks/useOnchainRound'
-import { useRound } from './hooks/useRound'
+import { useRound, type RoundStatus } from './hooks/useRound'
+import { useStageScale } from './hooks/useStageScale'
 import { ONCHAIN } from './onchain/deployment'
 import { getDAppKit } from './onchain/dappKit'
 import { parseRoute, routeHash, type Route } from './onchain/verify'
@@ -48,6 +55,25 @@ const CONFIG = DEFAULT_CONFIG
 const PAY_TABLE = ONCHAIN.enabled ? payTableFor(CONFIG, ONCHAIN.deployment.house.multipliersBps, BET_MIST) : null
 
 const claimKey = (seedHex: string, roundId: bigint) => `${seedHex}:${roundId}`
+
+/** The status lamp above the cabinet. */
+const LAMP: Readonly<Record<RoundStatus, string>> = {
+  idle: '準備 READY',
+  simulating: '計算 SIMULATING',
+  playing: '落下 DROPPING',
+  done: '完了 DONE',
+  error: '故障 ERROR',
+}
+
+const TABS = [
+  { view: 'play', kanji: '遊ぶ', label: 'PLAY' },
+  { view: 'verify', kanji: '検証', label: 'VERIFY' },
+  { view: 'activity', kanji: '活動', label: 'ACTIVITY' },
+] as const
+
+function routeFor(view: Route['view']): Route {
+  return view === 'verify' ? { view, round: null } : { view }
+}
 
 /** Shows `route` in the address bar without adding a history entry. */
 function showRoute(route: Route) {
@@ -87,50 +113,97 @@ function App() {
   const tally = result
     ? tallyAt(result.outcomes, result.landedAtTick, tick, CONFIG.pockets.length)
     : { perPocket: CONFIG.pockets.map(() => 0), landed: 0 }
+  // The topper's win display: what the landed balls pay so far, from the House's pay table.
+  const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE).winMist : 0n
+  const win = PAY_TABLE && winMist !== null ? formatSui(winMist) : '—'
+
+  const layout = useStageScale()
+  const onActivity = route.view === 'activity'
 
   return (
-    <main className="app">
-      <header>
-        <h1>Project Pachinko</h1>
-        <p className="meta">
-          {CONFIG.version} · {CONFIG.timing.ballsPerRound} balls · {CONFIG.pockets.length} pockets
-        </p>
-        <nav className="views" aria-label="View">
-          <button aria-pressed={route.view === 'play'} onClick={() => goTo({ view: 'play' })}>
-            Play
-          </button>
-          <button aria-pressed={route.view === 'verify'} onClick={() => goTo({ view: 'verify', round: null })}>
-            Verify
-          </button>
-          <button aria-pressed={route.view === 'activity'} onClick={() => goTo({ view: 'activity' })}>
-            Activity
-          </button>
-        </nav>
-      </header>
+    <div className={`viewport ${layout.mode === 'stage' ? 'scaled' : 'stacked'}`}>
+      <main
+        className="stage"
+        data-view={route.view}
+        style={layout.mode === 'stage' ? { transform: `scale(${layout.scale})` } : undefined}
+      >
+        <header className="title">
+          <div className="kana" lang="ja">
+            パチンコ 桜
+          </div>
+          <p className="ver">
+            {CONFIG.version} · {CONFIG.timing.ballsPerRound} balls · {CONFIG.pockets.length} pockets
+          </p>
+          <nav className="tabs" aria-label="View">
+            {TABS.map((tab) => (
+              <button
+                key={tab.view}
+                type="button"
+                className="tab"
+                aria-pressed={route.view === tab.view}
+                onClick={() => goTo(routeFor(tab.view))}
+              >
+                <span lang="ja">{tab.kanji}</span> {tab.label}
+              </button>
+            ))}
+          </nav>
+        </header>
 
-      {route.view === 'activity' &&
-        (verify ? (
-          <ActivityPanel
-            deployment={verify.deployment}
-            client={verify.client}
-            onVerify={(round) => goTo({ view: 'verify', round })}
-          />
-        ) : (
-          <section className="activity-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
-        ))}
+        {/* Only the state is announced; the ball counter changes every frame. */}
+        <div className="lamp">
+          <span>ROUND {state.roundId === null ? '–' : `#${state.roundId}`}</span>
+          <span className="lamp-mid" role="status">
+            {LAMP[status]}
+          </span>
+          <span className="lamp-ok">
+            {tally.landed}/{CONFIG.timing.ballsPerRound}
+          </span>
+        </div>
 
-      <div className="layout" hidden={route.view === 'activity'}>
-        <figure className="board">
-          <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
-          <figcaption>
-            <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
-            browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
-            operator must report exactly what the board shows.
-          </figcaption>
-        </figure>
+        {onActivity && (
+          <div className="col wide">
+            {verify ? (
+              <ActivityPanel
+                deployment={verify.deployment}
+                client={verify.client}
+                onVerify={(round) => goTo({ view: 'verify', round })}
+              />
+            ) : (
+              <section className="activity-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
+            )}
+          </div>
+        )}
 
-        <aside className="side">
-          <div className="side" hidden={route.view !== 'play'}>
+        <section className="cabinet" aria-label="Pachinko machine" hidden={onActivity}>
+          <div className="topper">
+            <h1>
+              <span className="sakura" lang="ja">
+                桜
+              </span>
+              <span className="pp">PROJECT PACHINKO</span>
+            </h1>
+            <div className="win">
+              <div className="lbl">勝 WIN</div>
+              <div className="num">{win}</div>
+              <div className="unit">SUI</div>
+            </div>
+          </div>
+          <div className="cabinet-body">
+            <span className="lantern l" aria-hidden="true" />
+            <span className="lantern r" aria-hidden="true" />
+            <figure className="board">
+              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
+              <figcaption>
+                <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in
+                your browser from the round's seed. Seeds come from Sui randomness; the operator must report exactly
+                what the board shows.
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <aside className="col left" hidden={onActivity}>
+          <div className="col-stack" hidden={route.view !== 'play'}>
             <AuthPanel state={authState} {...authActions} />
             <OnchainPanel onSeed={playReplay} onClaim={reportClaim} />
           </div>
@@ -148,6 +221,9 @@ function App() {
             ) : (
               <section className="verify-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
             ))}
+        </aside>
+
+        <aside className="col right" hidden={onActivity}>
           <ResultPanel
             config={CONFIG}
             status={status}
@@ -165,8 +241,8 @@ function App() {
             </details>
           )}
         </aside>
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }
 

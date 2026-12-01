@@ -60,10 +60,48 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeTruthy()
   })
 
+  it('shows the Sakura cabinet: title topper and win display', () => {
+    stubCanvas()
+    render(<App />)
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(title.textContent).toContain('PROJECT PACHINKO')
+    expect(title.textContent).toContain('桜')
+    expect(screen.getByText('勝 WIN')).toBeTruthy()
+  })
+
+  it('switches views with the three tabs and keeps the hash routes', () => {
+    stubCanvas()
+    render(<App />)
+    const play = screen.getByRole('button', { name: '遊ぶ PLAY' })
+    const verify = screen.getByRole('button', { name: '検証 VERIFY' })
+    const activity = screen.getByRole('button', { name: '活動 ACTIVITY' })
+    expect(play.getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(verify)
+    expect(verify.getAttribute('aria-pressed')).toBe('true')
+    expect(window.location.hash).toBe('#verify')
+
+    fireEvent.click(activity)
+    expect(activity.getAttribute('aria-pressed')).toBe('true')
+    expect(window.location.hash).toBe('#activity')
+
+    fireEvent.click(play)
+    expect(play.getAttribute('aria-pressed')).toBe('true')
+    expect(window.location.hash).toBe('')
+  })
+
+  it('opens the view named in the address bar', () => {
+    stubCanvas()
+    window.history.replaceState(null, '', '#activity')
+    render(<App />)
+    expect(screen.getByRole('button', { name: '活動 ACTIVITY' }).getAttribute('aria-pressed')).toBe('true')
+    window.history.replaceState(null, '', window.location.pathname)
+  })
+
   it('replays the SPEC golden seed to the golden hash (Verify view, Replay form)', async () => {
     stubCanvas()
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    fireEvent.click(screen.getByRole('button', { name: '検証 VERIFY' }))
     const seed = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
     fireEvent.change(screen.getByLabelText('Seed'), { target: { value: seed } })
     fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })

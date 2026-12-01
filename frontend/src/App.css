@@ -1,41 +1,168 @@
-/* Page layout: board on the left, controls on the right; stacked on phones. */
-.app {
+/*
+ * Sakura cabinet layout (tokens in index.css, prototype in sakura-pachinko/).
+ *
+ * Wide windows ('scaled'): a fixed 1920×1080 stage, scaled as a whole by App (useStageScale),
+ *   columns  left panels | cabinet | result.
+ * Narrow windows ('stacked'): the same blocks in one scrolling column with a 16px gutter.
+ */
+.viewport.scaled {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.viewport.stacked { min-height: 100vh; }
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 600px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'title lamp .'
+    'left  cabinet right';
+  gap: 20px 48px;
+  font-family: var(--font-j);
+  background: #161a33 url(/art/scene.png) center / cover no-repeat;
+  image-rendering: pixelated;
+}
+.viewport.scaled .stage {
+  width: 1920px;
+  height: 1080px;
+  padding: 28px 48px;
+  box-sizing: border-box;
+  transform-origin: center center;
+  background-size: 1920px 1080px;
+}
+.stage[data-view='activity'] {
+  grid-template-areas:
+    'title lamp .'
+    'wide  wide wide';
+}
+.stage [hidden] { display: none !important; }
+
+/* Title, version and tabs (top left) */
+.title { grid-area: title; display: flex; flex-direction: column; gap: 8px; }
+.title .kana { font-size: 30px; color: var(--sakura); text-shadow: 3px 3px 0 #3a2040; }
+.title .ver { margin: 0; font: 20px var(--font-v); color: #c8d0ff; }
+.tabs { display: flex; flex-wrap: wrap; gap: 10px; }
+.stage button.tab {
+  font: 16px var(--font-j);
+  color: var(--washi);
+  background: var(--wood);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  padding: 6px 14px;
+  box-shadow: 0 3px 0 0 var(--ink);
+}
+.stage button.tab:hover:not(:disabled) { background: var(--wood-d); }
+.stage button.tab[aria-pressed='true'] { color: var(--ink); background: var(--gold); }
+
+/* Status lamp (above the cabinet) */
+.lamp {
+  grid-area: lamp;
+  align-self: end;
+  height: 52px;
+  background: #0e0a14;
+  border: 3px solid var(--gold);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 24px 16px;
+  justify-content: space-around;
+  gap: 12px;
+  font: 24px var(--font-v);
+  color: #ff6a4a;
 }
-.app h1 { margin: 0; font-size: 1.8rem; text-align: center; }
-.app .meta { margin: 4px 0 0; color: #8a94a6; font-size: 0.9rem; text-align: center; }
-.app .views { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
-.app .views button { padding: 6px 18px; }
-.app .views button[aria-pressed='true'] { background: #3a4558; border-color: #88c0d0; }
-.side[hidden], .layout[hidden] { display: none; }
-.replay-any { display: grid; gap: 10px; }
-.replay-any summary { cursor: pointer; color: #8a94a6; }
+.lamp-mid { font: 18px var(--font-j); color: var(--gold); }
+.lamp-ok { color: #5fdf7a; }
 
-.layout {
+/* Cabinet: red topper with the title and win display, red body with lanterns around the board */
+.cabinet { grid-area: cabinet; display: flex; flex-direction: column; min-height: 0; }
+.topper {
+  height: 82px;
+  flex: 0 0 auto;
+  background: var(--ver);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 4px var(--gold);
   display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  justify-content: center;
-  align-items: flex-start;
-  width: 100%;
-  max-width: 980px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px;
 }
-.side { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 380px; }
+.topper h1 { margin: 0; display: flex; align-items: baseline; gap: 12px; font-weight: 400; font-size: inherit; }
+.sakura { font-size: 44px; color: var(--gold); text-shadow: 3px 3px 0 var(--ver-d); }
+.pp { font-size: 22px; color: var(--washi); letter-spacing: 2px; }
+.win { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 6px; text-align: right; }
+.win .lbl { grid-column: 1 / -1; font-size: 13px; color: #ffd9c8; }
+.win .num { font: 34px var(--font-v); color: var(--gold-l); line-height: 0.9; }
+.win .unit { font: 18px var(--font-v); color: #ffd9c8; }
 
-.board { margin: 0; display: grid; gap: 8px; max-width: 100%; }
-.board figcaption { max-width: 560px; color: #8a94a6; font-size: 0.8rem; line-height: 1.4; }
-.board figcaption strong { color: #e6e9ef; font-weight: 600; }
+.cabinet-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: -4px;
+  padding: 16px 40px;
+  background: var(--ver);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 6px var(--ver-d);
+  display: flex;
+  justify-content: center;
+}
+.lantern {
+  position: absolute;
+  top: 60px;
+  bottom: 120px;
+  width: 18px;
+  background: repeating-linear-gradient(180deg, #ffcf8a 0 56px, transparent 56px 150px);
+}
+.lantern.l { left: 11px; }
+.lantern.r { right: 11px; }
+
+.board { margin: 0; display: grid; gap: 8px; align-content: start; max-width: 100%; min-height: 0; }
+.board figcaption { color: #ffd9c8; font-size: 12px; line-height: 1.4; max-width: 520px; }
+.board figcaption strong { color: var(--gold-l); font-weight: 400; }
 .pachinko-canvas {
   display: block;
   max-width: 100%;
   height: auto !important;
-  border-radius: 10px;
-  box-shadow: 0 0 0 3px #7d5a12, 0 10px 30px rgba(0, 0, 0, 0.55);
+  outline: 4px solid var(--gold);
+  outline-offset: 2px;
 }
+
+/* Side columns hold the existing panels as dark ink cards (each panel gets Sakura paper in later steps) */
+.col { min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+.viewport.scaled .col { overflow-y: auto; padding: 0 8px 8px 0; }
+.col.left { grid-area: left; }
+.col.right { grid-area: right; }
+.col.wide { grid-area: wide; }
+.col-stack { display: flex; flex-direction: column; gap: 16px; }
+.col :is(.auth-panel, .onchain-panel, .verify-panel, .result-panel, .seed-input, .activity-panel) {
+  background: var(--ink-card);
+  border: 3px solid var(--gold-d);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 0 #0e0a14;
+}
+.replay-any { display: grid; gap: 10px; }
+.replay-any summary { cursor: pointer; color: var(--washi); font-size: 14px; }
+
+/* Narrow windows: one column, 16px gutter, no horizontal scroll */
+.viewport.stacked .stage {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'title' 'lamp' 'cabinet' 'left' 'right';
+  gap: 16px;
+  padding: 16px;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+.viewport.stacked .stage[data-view='activity'] { grid-template-areas: 'title' 'lamp' 'wide'; }
+.viewport.stacked .topper { height: auto; padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+.viewport.stacked .sakura { font-size: 32px; }
+.viewport.stacked .pp { font-size: 16px; }
+.viewport.stacked .cabinet-body { padding: 12px 28px; }
+.viewport.stacked .lantern.l { left: 5px; }
+.viewport.stacked .lantern.r { right: 5px; }
+.viewport.stacked .lamp { font-size: 20px; }
+.viewport.stacked .lamp-mid { font-size: 14px; }
 
 /* Board + its sound switch; the switch sits on the cabinet's bottom-right corner. */
 .machine { position: relative; width: fit-content; max-width: 100%; }
