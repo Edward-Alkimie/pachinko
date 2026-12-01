@@ -70,6 +70,8 @@ ownership by signed message), where per-address round stats come from (index on-
 into Django, or compute from `chain/activity.ts`), the API shape `GET /api/leaderboard?by=net|rounds&limit=`
 returning top N plus the caller's own row, and how this coexists with `origin/chore/remove-django`.
 Acceptance: a written plan approved by Kevin covering the data model, migration, endpoint and SPEC.md §5 changes.
+Design: [`leaderboard.md`](leaderboard.md) (Django stays, agreed with Kiana; signature checked by physics-service;
+ranking computed in the browser from chain events).
 
 ## Step 7. Implement the leaderboard API and 番付 panel
 
