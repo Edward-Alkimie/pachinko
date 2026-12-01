@@ -17,7 +17,7 @@
 .verify-panel .mismatch { color: #e06c75; }
 .verify-panel a { color: #88c0d0; }
 .verify-panel .committee { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-.verify-panel .committee .agrees { color: #98c379; }
-.verify-panel .committee .disagrees { color: #e06c75; }
+.verify-panel .committee .matchesOperator { color: #98c379; }
+.verify-panel .committee .differsFromOperator { color: #e06c75; }
 .verify-panel .committee .waiting { color: #8a94a6; }
 .verify-panel .replay { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

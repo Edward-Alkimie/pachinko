@@ -207,17 +207,20 @@ export function canRefund(
   return state.phase === 'waitingResult' && pastDeadline && !state.refundDigest
 }
 
-/** Each drawn verifier's vote, compared with the page's own replay. */
-export type CommitteeVote = 'waiting' | 'agrees' | 'disagrees'
+/**
+ * Each drawn verifier's vote, compared with the operator's submitted result: that is what the vote
+ * decides (the contract compares the vote's hash with the submitted one).
+ */
+export type CommitteeVote = 'waiting' | 'matchesOperator' | 'differsFromOperator'
 
 export function committeeVotes(
   dispute: DisputeState,
-  replayHash: string | null,
+  submittedHash: string | null,
 ): { readonly verifier: string; readonly vote: CommitteeVote }[] {
   return dispute.committee.map((verifier) => {
     const vote = dispute.votes.find((v) => v.voter === verifier)
     if (!vote) return { verifier, vote: 'waiting' }
-    return { verifier, vote: vote.resultHash === replayHash ? 'agrees' : 'disagrees' }
+    return { verifier, vote: vote.resultHash === submittedHash ? 'matchesOperator' : 'differsFromOperator' }
   })
 }
 
@@ -264,9 +267,20 @@ export function useOnchainRound(
       const phase = phaseFor(round.status)
       const submitDeadlineMs = round.submitDeadlineMs
       if (phase === 'challenged') {
-        const d = await fetchDispute(client, deployment, objectId)
+        // The votes are compared with the operator's result: read it too, in case a poll missed the window.
+        const [d, submission] = await Promise.all([
+          fetchDispute(client, deployment, objectId),
+          fetchSubmission(client, deployment, objectId),
+        ])
         const votes = d.votes.map((v) => ({ voter: v.voter, resultHash: toHex(v.resultHash) }))
-        setState((s) => ({ ...s, phase, dispute: { deadlineMs: d.deadlineMs, committee: d.committee, votes } }))
+        setState((s) => ({
+          ...s,
+          phase,
+          dispute: { deadlineMs: d.deadlineMs, committee: d.committee, votes },
+          submittedHash: toHex(submission.resultHash),
+          submittedOutcomes: submission.outcomes,
+          deadlineMs: submission.deadlineMs,
+        }))
         return { settled: false, seedPlayed }
       }
       if (phase === 'verifying') {

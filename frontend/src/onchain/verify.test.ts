@@ -53,4 +53,10 @@ describe('parseRoute / routeHash', () => {
     expect(routeHash({ view: 'verify', round: null })).toBe('#verify')
     expect(routeHash({ view: 'play' })).toBe('')
   })
+
+  it('reads and writes the Activity route', () => {
+    expect(parseRoute('#activity')).toEqual({ view: 'activity' })
+    expect(parseRoute('#activity/1')).toEqual({ view: 'play' })
+    expect(routeHash({ view: 'activity' })).toBe('#activity')
+  })
 })

@@ -9,6 +9,7 @@
     "replay": "tsx src/cli.ts",
     "operator": "tsx src/operator/main.ts",
     "verifier": "tsx src/verifier/main.ts",
+    "verifier:cheat": "tsx src/verifier/main.ts --cheat",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

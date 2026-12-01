@@ -255,6 +255,7 @@ describe('useOnchainRound', () => {
 
   it('shows the committee and its votes while the round is challenged', async () => {
     vi.mocked(chain.fetchRound).mockResolvedValue(view(RoundStatus.Challenged))
+    vi.mocked(chain.fetchSubmission).mockResolvedValue(submission(FORGED_HASH))
     vi.mocked(chain.fetchDispute).mockResolvedValue({
       deadlineMs: 90_000,
       committee: ['0xa', '0xb', '0xc'],
@@ -267,14 +268,19 @@ describe('useOnchainRound', () => {
       await vi.advanceTimersByTimeAsync(2_000)
     })
 
-    const { dispute, replayHash } = result.current.state
+    const { dispute, submittedHash } = result.current.state
     expect(dispute?.deadlineMs).toBe(90_000)
-    expect(committeeVotes(dispute!, replayHash).map((c) => c.vote)).toEqual(['agrees', 'waiting', 'waiting'])
+    expect(committeeVotes(dispute!, submittedHash).map((c) => c.vote)).toEqual([
+      'differsFromOperator',
+      'waiting',
+      'waiting',
+    ])
   })
 
   it('keeps the committee on screen once the round is final, with the deciding vote', async () => {
     const statuses = [RoundStatus.Challenged, RoundStatus.Finalized]
     vi.mocked(chain.fetchRound).mockImplementation(async () => view(statuses.shift() ?? RoundStatus.Finalized))
+    vi.mocked(chain.fetchSubmission).mockResolvedValue(submission(HONEST_HASH))
     const honest = new Uint8Array(Buffer.from(HONEST_HASH, 'hex'))
     vi.mocked(chain.fetchDispute).mockResolvedValue({
       deadlineMs: 90_000,
@@ -304,9 +310,13 @@ describe('useOnchainRound', () => {
       await vi.advanceTimersByTimeAsync(5_000)
     })
 
-    const { phase, dispute, replayHash } = result.current.state
+    const { phase, dispute, submittedHash } = result.current.state
     expect(phase).toBe('final')
-    expect(committeeVotes(dispute!, replayHash).map((c) => c.vote)).toEqual(['agrees', 'agrees', 'waiting'])
+    expect(committeeVotes(dispute!, submittedHash).map((c) => c.vote)).toEqual([
+      'matchesOperator',
+      'matchesOperator',
+      'waiting',
+    ])
   })
 
   it('lets the player refund the bet when the operator misses the submit deadline', async () => {
@@ -365,7 +375,7 @@ describe('canRefund', () => {
 })
 
 describe('committeeVotes', () => {
-  it('compares each drawn verifier vote with the page replay', () => {
+  it("compares each drawn verifier's vote with the operator's submitted result", () => {
     const dispute = {
       deadlineMs: 0,
       committee: ['0xa', '0xb', '0xc'],
@@ -375,9 +385,9 @@ describe('committeeVotes', () => {
       ],
     }
     expect(committeeVotes(dispute, HONEST_HASH)).toEqual([
-      { verifier: '0xa', vote: 'agrees' },
+      { verifier: '0xa', vote: 'matchesOperator' },
       { verifier: '0xb', vote: 'waiting' },
-      { verifier: '0xc', vote: 'disagrees' },
+      { verifier: '0xc', vote: 'differsFromOperator' },
     ])
   })
 })

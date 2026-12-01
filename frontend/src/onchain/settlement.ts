@@ -1,7 +1,8 @@
 /**
  * What a finished round did to the connected wallet, line by line, so the page can show the net
- * instead of a bare payout: bet out, challenge bond out (if this wallet challenged), payout in,
- * bond award in (if this wallet won the challenge). A refunded round returns the bet.
+ * instead of a bare payout: bet out, payout in, and if this wallet challenged, the bond won (the
+ * contract's award minus the wallet's own bond, which it only gets back) or lost. A refunded round
+ * returns the bet.
  */
 import type { OnchainState } from '../hooks/useOnchainRound'
 
@@ -27,11 +28,15 @@ export function settlement(
     return { lines: [{ label: 'Bet', mist: -betMist }, { label: 'Refund', mist: betMist }], netMist: 0n }
   }
   if (state.phase !== 'final' || state.payoutMist === null) return null
-  const lines: SettlementLine[] = [{ label: 'Bet', mist: -betMist }]
-  if (state.challengeDigest) lines.push({ label: 'Challenge bond', mist: -bondMist })
-  lines.push({ label: 'Payout', mist: state.payoutMist })
-  if (state.resolution && wallet !== null && state.resolution.winner === wallet) {
-    lines.push({ label: 'Bond award', mist: state.resolution.awardMist })
+  const lines: SettlementLine[] = [
+    { label: 'Bet', mist: -betMist },
+    { label: 'Payout', mist: state.payoutMist },
+  ]
+  if (state.challengeDigest) {
+    const won = state.resolution !== null && wallet !== null && state.resolution.winner === wallet
+    lines.push(
+      won ? { label: 'Bond won', mist: state.resolution!.awardMist - bondMist } : { label: 'Bond lost', mist: -bondMist },
+    )
   }
   return { lines, netMist: lines.reduce((sum, line) => sum + line.mist, 0n) }
 }

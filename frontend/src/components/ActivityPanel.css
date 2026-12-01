@@ -1,0 +1,59 @@
+/* Activity view: full-width card with the rounds table; rows open into their transactions. */
+.activity-panel {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 980px;
+  background: #18202e;
+  border-radius: 8px;
+  padding: 16px;
+  font-size: 0.9rem;
+}
+.activity-panel > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.activity-panel h2 { margin: 0 0 4px; font-size: 1rem; }
+.activity-panel .hint { margin: 0; color: #8a94a6; }
+.activity-panel .hint.updated { font-size: 0.8rem; }
+.activity-panel .error { margin: 0; color: #e06c75; }
+.activity-panel .muted { color: #8a94a6; }
+.activity-panel a { color: #88c0d0; }
+.activity-panel .controls { display: flex; align-items: center; gap: 12px; }
+.activity-panel .filter { display: flex; }
+.activity-panel .filter button { padding: 6px 14px; border-radius: 0; }
+.activity-panel .filter button:first-child { border-radius: 8px 0 0 8px; }
+.activity-panel .filter button:last-child { border-radius: 0 8px 8px 0; border-left: none; }
+.activity-panel .filter button[aria-pressed='true'] { background: #3a4558; border-color: #88c0d0; }
+.activity-panel button.link { background: none; border: none; padding: 0; color: #88c0d0; text-decoration: underline; }
+.activity-panel button.link:hover:not(:disabled) { background: none; color: #e6e9ef; }
+
+.activity-panel .totals { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 10px 12px; background: #0f1520; border-radius: 6px; }
+.activity-panel .totals dt { color: #8a94a6; font-size: 0.75rem; }
+.activity-panel .totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.activity-panel .totals .gain { color: #98c379; }
+.activity-panel .totals .loss { color: #e06c75; }
+
+.activity-panel .table-wrap { overflow-x: auto; }
+.activity-panel table { width: 100%; border-collapse: collapse; }
+.activity-panel th { text-align: left; color: #8a94a6; font-weight: 500; font-size: 0.8rem; padding: 6px 8px; border-bottom: 1px solid #2c3850; }
+.activity-panel td { padding: 6px 8px; border-bottom: 1px solid #222b3b; white-space: nowrap; }
+.activity-panel .num { text-align: right; font-variant-numeric: tabular-nums; }
+.activity-panel tbody.open > tr:first-child td { background: #1e2838; border-bottom: none; }
+.activity-panel .row-toggle { background: none; border: none; padding: 0; color: #e5c07b; font-weight: 600; }
+.activity-panel .row-toggle:hover:not(:disabled) { background: none; color: #ffd36b; }
+
+.activity-panel .status { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: #2c3850; }
+.activity-panel .status.paid { background: #23361f; color: #98c379; }
+.activity-panel .status.refunded { background: #3a3220; color: #e5c07b; }
+.activity-panel .status.challenged { background: #3d2226; color: #e06c75; }
+.activity-panel .status.submitted { background: #24304a; color: #88c0d0; }
+
+.activity-panel tbody.open td { background: #1e2838; }
+/* Step rows share the round table's columns, so each value sits under its heading. */
+.activity-panel tr.step td { padding: 3px 8px; border-bottom: none; font-size: 0.85rem; color: #8a94a6; }
+.activity-panel tr.step td.label { padding-left: 28px; color: #e6e9ef; }
+.activity-panel tr.step td.good { color: #98c379; }
+.activity-panel tr.step td.bad { color: #e06c75; }
+.activity-panel tr.step-foot td { padding: 6px 8px 12px 28px; white-space: normal; }
+.activity-panel .player-net { margin: 0; font-size: 0.85rem; }
+.activity-panel .player-net .gain { color: #98c379; }
+.activity-panel .player-net .loss { color: #e06c75; }
+.activity-panel .round-links { display: flex; gap: 16px; margin: 6px 0 0; font-size: 0.85rem; }
