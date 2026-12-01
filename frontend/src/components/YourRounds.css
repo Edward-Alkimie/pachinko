@@ -1,0 +1,44 @@
+/* 履歴 history card (from sakura-pachinko/src/style.css: .history) */
+.history {
+  position: relative;
+  background: var(--washi);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  box-shadow: 6px 6px 0 0 #0e0a14;
+  padding: 30px 20px 16px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--font-j);
+  min-height: 0;
+}
+.hist-rod { position: absolute; left: -12px; right: -12px; top: -10px; height: 16px; background: var(--wood-d); border: 3px solid var(--ink); }
+.history h2 { margin: 0; font-size: 24px; font-weight: 400; }
+.history h2 small { font-size: 15px; color: var(--wood-d); }
+.hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.stage button.hist-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 62px 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 0 10px;
+  align-items: baseline;
+  text-align: left;
+  color: var(--ink);
+  background: #fffaf0;
+  border: 2px solid #c8b89a;
+  border-radius: 0;
+  padding: 6px 10px;
+  min-height: 52px;
+  font-family: var(--font-j);
+}
+.stage button.hist-item:hover:not(:disabled) { background: #fffaf0; border-color: var(--ink); }
+.stage button.hist-item[aria-current='true'] { border-color: var(--ver); background: #fbe7dc; }
+.hist-id { font: 24px var(--font-v); grid-row: span 2; align-self: center; }
+.hist-when { font-size: 13px; color: var(--wood-d); }
+.hist-net { font: 20px var(--font-v); text-align: right; }
+.hist-net.up { color: #2f6a3a; }
+.hist-net.down { color: var(--ver-d); }
+.hist-seed { font: 16px var(--font-v); color: var(--wood-d); grid-column: 2 / span 2; }
+.hist-empty { margin: 0; font-size: 15px; line-height: 1.5; color: var(--wood-d); padding: 10px 4px; }

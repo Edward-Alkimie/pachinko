@@ -3,7 +3,7 @@
  * Page-level test: replay a seed from the Verify view, let the (fast-forwarded) round play out,
  * and check the board is drawn and the results appear.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -118,13 +118,11 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Seed'), { target: { value: seed } })
     fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
-    await waitFor(() => expect(screen.getByText('All balls are down.')).toBeTruthy(), {
-      timeout: 30_000,
-    })
-    expect(document.querySelector('.landed')?.textContent).toBe('Landed 100 / 100')
-    const values = document.querySelectorAll('.round-info .value')
-    expect(values[0].getAttribute('title')).toBe(seed)
-    // docs/SPEC.md §3 golden fixture
-    expect(values[1].getAttribute('title')).toBe('06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151')
+    // docs/SPEC.md §3 golden fixture: the Verify scroll shows the board's hash once the balls land.
+    const golden = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+    expect(await screen.findByTitle(golden, undefined, { timeout: 30_000 })).toBeTruthy()
+    expect(screen.getByTitle(seed)).toBeTruthy()
+    // A pasted seed proves only check 2 (replayed in your browser).
+    expect(within(screen.getByRole('list', { name: 'Checks' })).getAllByText('✓')).toHaveLength(1)
   }, 60_000)
 })

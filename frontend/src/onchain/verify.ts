@@ -31,6 +31,53 @@ export function verdictOf(status: RoundStatus, history: RoundHistory, replayHash
   return history.resolved.operator_honest ? 'upheld' : 'caught'
 }
 
+/** One check: passed, failed, still waiting, or not applicable to this round. */
+export type CheckState = 'ok' | 'bad' | 'wait' | 'na'
+export type CheckId = 'seed' | 'replay' | 'operator' | 'paid'
+
+export interface ChecklistInput {
+  /** A round read from the chain (false: a seed pasted by hand, with no chain record). */
+  readonly onchain: boolean
+  readonly seedDrawn: boolean
+  /** This page runs the round's physics version. */
+  readonly canReplay: boolean
+  /** This browser's replay hash, once the balls have landed. */
+  readonly replayHash: string | null
+  readonly submittedHash: string | null
+  readonly paidHash: string | null
+  readonly refunded: boolean
+}
+
+/**
+ * The Verify page's four checks, in order:
+ *   seed      the seed came from Sui randomness (it is on the round's chain record)
+ *   replay    this browser replayed the round and every ball landed
+ *   operator  the operator's submitted result is the replay's
+ *   paid      the payout was made on the replay's result
+ * A pasted seed has no chain record, so it proves only the replay.
+ */
+export function verifyChecklist(input: ChecklistInput): readonly { readonly id: CheckId; readonly state: CheckState }[] {
+  const { onchain, seedDrawn, canReplay, replayHash, submittedHash, paidHash: paid, refunded } = input
+  const compare = (hash: string | null): CheckState => {
+    if (!onchain || refunded) return 'na'
+    if (hash === null || replayHash === null) return 'wait'
+    return hash === replayHash ? 'ok' : 'bad'
+  }
+  const replay: CheckState = replayHash ? 'ok' : !canReplay && (seedDrawn || !onchain) ? 'na' : 'wait'
+  return [
+    { id: 'seed', state: !onchain ? 'na' : seedDrawn ? 'ok' : 'wait' },
+    { id: 'replay', state: replay },
+    { id: 'operator', state: compare(submittedHash) },
+    { id: 'paid', state: compare(paid) },
+  ]
+}
+
+/** The seal: 印 when all four checks pass, 否 when any fails, faint otherwise. */
+export function sealOf(checks: readonly { readonly state: CheckState }[]): 'on' | 'bad' | 'off' {
+  if (checks.some((c) => c.state === 'bad')) return 'bad'
+  return checks.every((c) => c.state === 'ok') ? 'on' : 'off'
+}
+
 export type Route =
   | { readonly view: 'play' }
   | { readonly view: 'verify'; readonly round: bigint | null }

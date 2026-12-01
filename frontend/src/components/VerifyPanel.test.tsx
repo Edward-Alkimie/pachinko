@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as chain from '@pachinko/chain'
@@ -76,7 +76,7 @@ describe('VerifyPanel', () => {
     expect(playOnBoard).toHaveBeenCalledTimes(1)
     // "Board" and "Paid on" both show the golden hash; the payout is marked ✓.
     expect(screen.getAllByText('06e86fe4…8151')).toHaveLength(2)
-    expect(screen.getByText('✓')).toBeTruthy()
+    expect(within(document.querySelector('.vf-record') as HTMLElement).getByText('✓')).toBeTruthy()
   }, 30_000)
 
   it('waits for a click when the board is busy with another round', async () => {
@@ -96,6 +96,61 @@ describe('VerifyPanel', () => {
     renderPanel(false, vi.fn<PlayOnBoard>(async () => null))
     expect(await screen.findByText(/stopped before the balls landed/)).toBeTruthy()
     expect(screen.queryByText(/Verified/)).toBeNull()
+  }, 30_000)
+
+  it('ticks all four checks and stamps the seal once the replay matches', async () => {
+    mockSettledRound()
+    const history = await chain.fetchRoundHistory({} as ClientWithCoreApi, '', '')
+    vi.mocked(chain.fetchRoundHistory).mockResolvedValue({
+      ...history,
+      submitted: { result_hash: Array.from(Buffer.from(GOLDEN_HASH, 'hex')), outcomes: [] },
+    } as unknown as RoundHistory)
+    renderPanel(false)
+    const checks = await screen.findByRole('list', { name: 'Checks' })
+    await waitFor(() => expect(within(checks).getAllByText('✓')).toHaveLength(4))
+    expect(screen.getByRole('img', { name: 'Seal: all four checks passed' }).textContent).toBe('印')
+  }, 30_000)
+
+  it('proves only the replay for a pasted seed', async () => {
+    const playOnBoard = landingBoard()
+    render(
+      <VerifyPanel
+        deployment={DEPLOYMENT}
+        client={{} as ClientWithCoreApi}
+        initialRound={null}
+        onRoundChange={vi.fn()}
+        playOnBoard={playOnBoard}
+        boardBusy={false}
+        onClaim={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Seed'), { target: { value: GOLDEN_SEED_HEX } })
+    fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
+    expect(playOnBoard).toHaveBeenCalledWith(GOLDEN_SEED_HEX, 1n)
+    const checks = await screen.findByRole('list', { name: 'Checks' })
+    await waitFor(() => expect(within(checks).getAllByText('✓')).toHaveLength(1))
+    expect(within(checks).getAllByText('–')).toHaveLength(3)
+    expect(screen.getByRole('img', { name: /Seal: not all checks/ })).toBeTruthy()
+  }, 30_000)
+
+  it('charts the balls per pocket from the board once it shows this round', async () => {
+    mockSettledRound()
+    render(
+      <VerifyPanel
+        deployment={DEPLOYMENT}
+        client={{} as ClientWithCoreApi}
+        initialRound={1n}
+        onRoundChange={vi.fn()}
+        playOnBoard={landingBoard()}
+        boardBusy={false}
+        onClaim={vi.fn()}
+        board={{ seedHex: GOLDEN_SEED_HEX, roundId: 1n, perPocket: [3, 10, 20, 34, 20, 10, 3] }}
+      />,
+    )
+    const chart = await screen.findByRole('list', { name: 'Balls per pocket' })
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(7)
+    expect(within(chart).getByText('34')).toBeTruthy()
   }, 30_000)
 
   it('shows the seed and hashes shortened, and copies the full seed', async () => {

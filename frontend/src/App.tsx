@@ -38,6 +38,7 @@ import { OnchainPanel } from './components/OnchainPanel'
 import { BallTray, LaunchHandle } from './components/PlayControls'
 import { ReplayBar } from './components/ReplayBar'
 import { WalletPanel } from './components/WalletPanel'
+import { YourRoundsLive } from './components/YourRounds'
 import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
@@ -247,38 +248,51 @@ function App() {
             />
             <OnchainPanel round={play} />
           </div>
-          {route.view === 'verify' &&
-            (verify ? (
-              <VerifyPanel
-                deployment={verify.deployment}
-                client={verify.client}
-                initialRound={route.round}
-                onRoundChange={(round) => showRoute({ view: 'verify', round })}
-                playOnBoard={playReplay}
-                onClaim={reportClaim}
-                boardBusy={status === 'simulating' || status === 'playing'}
-              />
-            ) : (
-              <section className="verify-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
-            ))}
+          {route.view === 'verify' && verify && (
+            <YourRoundsLive
+              client={verify.client}
+              packageId={verify.deployment.packageId}
+              account={play?.account ?? null}
+              current={route.round}
+              onSelect={(round) => goTo({ view: 'verify', round })}
+            />
+          )}
         </aside>
 
         <aside className="col right" hidden={onActivity}>
-          <ResultPanel
-            config={CONFIG}
-            status={status}
-            tally={tally}
-            seedHex={state.seedHex}
-            roundId={state.roundId}
-            resultHash={status === 'done' ? (result?.resultHash ?? null) : null}
-            operatorOutcomes={status === 'done' ? claim : null}
-            error={state.error}
-          />
-          {route.view === 'verify' && (
-            <details className="replay-any">
-              <summary>Advanced: replay any seed</summary>
-              <SeedInput onReplay={playSeed} disabled={isBusy} />
-            </details>
+          {route.view === 'verify' && verify ? (
+            <VerifyPanel
+              deployment={verify.deployment}
+              client={verify.client}
+              initialRound={route.round}
+              onRoundChange={(round) => showRoute({ view: 'verify', round })}
+              playOnBoard={playReplay}
+              onClaim={reportClaim}
+              boardBusy={status === 'simulating' || status === 'playing'}
+              board={{ seedHex: state.seedHex, roundId: state.roundId, perPocket: tally.perPocket }}
+            />
+          ) : (
+            <>
+              {route.view === 'verify' && (
+                <section className="verify-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
+              )}
+              <ResultPanel
+                config={CONFIG}
+                status={status}
+                tally={tally}
+                seedHex={state.seedHex}
+                roundId={state.roundId}
+                resultHash={status === 'done' ? (result?.resultHash ?? null) : null}
+                operatorOutcomes={status === 'done' ? claim : null}
+                error={state.error}
+              />
+              {route.view === 'verify' && (
+                <details className="replay-any">
+                  <summary>Advanced: replay any seed</summary>
+                  <SeedInput onReplay={playSeed} disabled={isBusy} />
+                </details>
+              )}
+            </>
           )}
         </aside>
       </main>

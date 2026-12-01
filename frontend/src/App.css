@@ -142,7 +142,7 @@
 .col.right { grid-area: right; }
 .col.wide { grid-area: wide; }
 .col-stack { display: flex; flex-direction: column; gap: 16px; }
-.col :is(.auth-panel, .onchain-panel, .verify-panel, .result-panel, .seed-input, .activity-panel) {
+.col :is(.auth-panel, .onchain-panel, .verify-panel.off, .result-panel, .seed-input, .activity-panel) {
   background: var(--ink-card);
   border: 3px solid var(--gold-d);
   border-radius: 0;
