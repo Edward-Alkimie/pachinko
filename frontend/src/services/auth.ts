@@ -14,6 +14,14 @@ import { API_URL } from './api'
 export interface User {
   readonly id: number
   readonly username: string
+  /** The Sui wallet linked to this account (SPEC.md §5), or null. */
+  readonly wallet: string | null
+}
+
+/** A linked wallet, as `GET /api/wallets` lists it (names the 番付 ranking). */
+export interface WalletLink {
+  readonly username: string
+  readonly address: string
 }
 
 /** Per-field messages from a DRF 400 reply, e.g. `{ username: ['Taken.'] }`. */
@@ -47,7 +55,7 @@ export function readCookie(name: string, cookies: string = document.cookie): str
   return null
 }
 
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'DELETE'
 
 /**
  * Sends one request to `${API_URL}${path}` and returns the parsed JSON body
@@ -123,7 +131,7 @@ function toUser(data: unknown): User {
   if (typeof record.id !== 'number' || typeof record.username !== 'string') {
     throw new ApiError(0, 'Unexpected reply from the server.')
   }
-  return { id: record.id, username: record.username }
+  return { id: record.id, username: record.username, wallet: typeof record.wallet === 'string' ? record.wallet : null }
 }
 
 /** Current account, or null when nobody is signed in (backend answers 403). */
@@ -149,4 +157,33 @@ export async function register(username: string, password: string): Promise<User
 /** Ends the session (backend answers 204). */
 export async function logout(): Promise<void> {
   await request('POST', '/auth/logout')
+}
+
+/** The one-time message the wallet must sign to link `address` to the signed-in account. */
+export async function walletChallenge(address: string): Promise<string> {
+  const data = (await request('POST', '/auth/wallet/challenge', { address })) as Record<string, unknown> | null
+  if (typeof data?.message !== 'string') throw new ApiError(0, 'Unexpected reply from the server.')
+  return data.message
+}
+
+/** Links `address` with the wallet's signature of the challenge; resolves with the linked address. */
+export async function linkWallet(address: string, signature: string): Promise<string> {
+  const data = (await request('POST', '/auth/wallet/link', { address, signature })) as Record<string, unknown> | null
+  if (typeof data?.address !== 'string') throw new ApiError(0, 'Unexpected reply from the server.')
+  return data.address
+}
+
+/** Unlinks the account's wallet (204). */
+export async function unlinkWallet(): Promise<void> {
+  await request('DELETE', '/auth/wallet')
+}
+
+/** Every linked wallet (public), for naming the 番付 ranking. Malformed rows are skipped. */
+export async function fetchWalletLinks(): Promise<WalletLink[]> {
+  const data = await request('GET', '/wallets')
+  if (!Array.isArray(data)) return []
+  return data.flatMap((row: unknown) => {
+    const r = (row ?? {}) as Record<string, unknown>
+    return typeof r.username === 'string' && typeof r.address === 'string' ? [{ username: r.username, address: r.address }] : []
+  })
 }

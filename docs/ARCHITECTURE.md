@@ -299,10 +299,12 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `SeedInput` | components/SeedInput.tsx | replay form; validates with `checkSeed` / `checkRoundId` (lib/validation.ts) | ✅ |
 | `BOARD_COLORS` | game/theme.ts | colours | ✅ |
 | `API_URL` | services/api.ts | backend base URL: `<base>api` (Vite proxy) unless `VITE_API_URL` | ✅ |
-| `fetchMe` / `login` / `register` / `logout` | services/auth.ts | accounts API calls; CSRF header; `ApiError` | ✅ |
+| `fetchMe` / `login` / `register` / `logout` / `walletChallenge` / `linkWallet` / `unlinkWallet` / `fetchWalletLinks` | services/auth.ts | accounts API calls (SPEC.md §5), the user with its linked `wallet`, the wallet link and the public linked-wallet list; CSRF header; `ApiError` | ✅ |
 | `readCookie` / `ApiError` | services/auth.ts | cookie lookup; failed request (status 0 = unreachable) | ✅ |
-| `useAuth` | hooks/useAuth.ts | sign-in state: loading → anonymous / authenticated; login, register, logout, clearError | ✅ |
-| `AuthPanel` | components/AuthPanel.tsx | login/register form (two modes) or "Signed in as …" + Log out | ✅ |
+| `useAuth` | hooks/useAuth.ts | sign-in state: loading → anonymous / authenticated; login, register, logout, clearError; linkWallet(address, sign): challenge → the wallet signs → link → reload the account; unlinkWallet | ✅ |
+| `AuthPanel` | components/AuthPanel.tsx | 絵馬 plaque: login/register form (two modes) or "signed in as …" + Log out; the linked wallet + unlink, or **Link connected wallet** (App signs with dApp Kit `signPersonalMessage`) | ✅ |
+| `rankPlayers` / `rankTitle` | game/ranking.ts | (pure) Activity rounds + linked wallets → per-wallet rounds, wagered, net; ranked by net SUI or rounds; names; top N + your row; sumo titles | ✅ |
+| `Banzuke` / `BanzukeLive` | components/Banzuke.tsx | Play view, under the plaque (signed in): 番付 top 10 by net SUI / rounds from `useActivity` + `fetchWalletLinks`, your row pinned | ✅ |
 | `usePlayRound` | hooks/usePlayRound.ts | the page's one on-chain round (`useOnchainRound` + connected account + `stageOf` + busy + `settlement`), called once by App and shared by the 打つ handle, the omikuji card and OnchainPanel; passes the operator's outcomes to App (`onClaim`); null when no deployment is set | ✅ |
 | `LaunchHandle` / `BallTray` | components/PlayControls.tsx | under the cabinet (Play view): the 打つ handle plays the round on click or Space (not while typing in a field, on another button, held down, or disabled; the reason shows under it); the tray shows balls not yet launched (`ballsLaunched`) | ✅ |
 | `OmikujiCard` | components/OmikujiCard.tsx | おみくじ wallet card: WalletPanel, then BET / PAYOUT (+ bond line) and 吉 NET from `settlement`, dashes until final | ✅ |

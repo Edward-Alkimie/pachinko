@@ -33,6 +33,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AuthPanel } from './components/AuthPanel'
+import { Banzuke, BanzukeLive } from './components/Banzuke'
 import { OmikujiCard } from './components/OmikujiCard'
 import { OnchainPanel } from './components/OnchainPanel'
 import { BallTray, LaunchHandle } from './components/PlayControls'
@@ -116,6 +117,14 @@ function App() {
   )
   // The on-chain round, shared by the 打つ handle, the omikuji wallet card and OnchainPanel.
   const play = usePlayRound(playReplay, reportClaim)
+  // Links the connected wallet to the signed-in account: the wallet signs Django's one-time message.
+  const { linkWallet } = authActions
+  const linkConnectedWallet = useCallback(() => {
+    if (!play?.account) return
+    const sign = async (message: string) =>
+      (await play.dAppKit.signPersonalMessage({ message: new TextEncoder().encode(message) })).signature
+    void linkWallet(play.account, sign)
+  }, [play, linkWallet])
   const handleReason = !ONCHAIN.enabled
     ? ONCHAIN.reason
     : play && !play.account
@@ -240,7 +249,24 @@ function App() {
 
         <aside className="col left" hidden={onActivity}>
           <div className="col-stack" hidden={route.view !== 'play'}>
-            <AuthPanel state={authState} {...authActions} />
+            <AuthPanel
+              state={authState}
+              {...authActions}
+              connectedWallet={play?.account ?? null}
+              onLinkWallet={play ? linkConnectedWallet : undefined}
+            />
+            {route.view === 'play' &&
+              (verify && authState.status === 'authenticated' ? (
+                <BanzukeLive
+                  client={verify.client}
+                  packageId={verify.deployment.packageId}
+                  me={play?.account ?? null}
+                  signedIn
+                  linksVersion={authState.user?.wallet ?? ''}
+                />
+              ) : (
+                <Banzuke signedIn={authState.status === 'authenticated'} ranking={null} by="net" onBy={() => {}} error={null} />
+              ))}
             <OmikujiCard
               wallet={play ? <WalletPanel dAppKit={play.dAppKit} /> : null}
               betMist={BET_MIST}

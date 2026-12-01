@@ -77,3 +77,7 @@
 /* Signed in (or checking): a smaller plaque */
 .auth-panel.ema.signed-in { padding: 50px 24px 16px; gap: 4px; }
 .auth-panel.ema.signed-in h2 { font-size: 18px; }
+.auth-panel.ema .ema-wallet { margin: 0; text-align: center; font-size: 14px; color: var(--wood-d); }
+.auth-panel.ema .ema-wallet .mono { font: 18px var(--font-v); color: var(--ink); }
+.stage .auth-panel.ema .ema-wallet button.link { display: inline; min-height: 0; }
+.auth-panel.ema.signed-in .ema-note { font-size: 13px; line-height: 1.4; }

@@ -4,7 +4,13 @@ import './AuthPanel.css'
 
 interface Props extends AuthActions {
   readonly state: AuthState
+  /** The wallet connected in the browser (dApp Kit), offered for linking; null when none. */
+  readonly connectedWallet?: string | null
+  /** Links `connectedWallet` (App wires the wallet's signature); absent when on-chain play is off. */
+  readonly onLinkWallet?: () => void
 }
+
+const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`
 
 type Mode = 'login' | 'register'
 
@@ -29,7 +35,16 @@ const Knot = () => <span className="ema-knot" aria-hidden="true" />
  * Signed out → 絵馬 · log in / register form (one form, two modes).
  * Signed in  → a small plaque "絵馬 · signed in as <name>" and Log out.
  */
-export function AuthPanel({ state, login, register, logout, clearError }: Props) {
+export function AuthPanel({
+  state,
+  login,
+  register,
+  logout,
+  clearError,
+  unlinkWallet,
+  connectedWallet = null,
+  onLinkWallet,
+}: Props) {
   const [mode, setMode] = useState<Mode>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -51,6 +66,20 @@ export function AuthPanel({ state, login, register, logout, clearError }: Props)
         <h2>
           <span lang="ja">絵馬</span> · signed in as <strong>{state.user.username}</strong>
         </h2>
+        {onLinkWallet && (
+          <WalletLinkRow
+            linked={state.user.wallet}
+            connected={connectedWallet}
+            busy={state.isSubmitting}
+            onLink={onLinkWallet}
+            onUnlink={() => void unlinkWallet()}
+          />
+        )}
+        {state.error && (
+          <p className="error" role="alert">
+            {state.error}
+          </p>
+        )}
         <button type="button" className="link" onClick={() => void logout()} disabled={state.isSubmitting}>
           Log out
         </button>
@@ -131,5 +160,43 @@ export function AuthPanel({ state, login, register, logout, clearError }: Props)
         </p>
       )}
     </form>
+  )
+}
+
+/**
+ * The account's wallet on the signed-in plaque: the linked address (with unlink), or a button to link
+ * the connected wallet, which puts the username on the 番付 ranking (docs/plans/leaderboard.md).
+ */
+function WalletLinkRow({
+  linked,
+  connected,
+  busy,
+  onLink,
+  onUnlink,
+}: {
+  linked: string | null
+  connected: string | null
+  busy: boolean
+  onLink: () => void
+  onUnlink: () => void
+}) {
+  if (linked) {
+    return (
+      <p className="ema-wallet">
+        wallet <span className="mono">{shortAddress(linked)}</span> ·{' '}
+        <button type="button" className="link" aria-label="Unlink wallet" onClick={onUnlink} disabled={busy}>
+          unlink
+        </button>
+      </p>
+    )
+  }
+  if (!connected) return <p className="ema-note">Connect a wallet below to link it to this account.</p>
+  return (
+    <>
+      <button type="button" className="red-btn" onClick={onLink} disabled={busy}>
+        Link connected wallet
+      </button>
+      <p className="ema-note">Your wallet signs a message (no gas). Your username will show on the 番付 ranking.</p>
+    </>
   )
 }
