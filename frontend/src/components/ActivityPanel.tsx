@@ -1,7 +1,8 @@
 /**
  * Activity view: every round on the deployment, read live from Sui (`useActivity`), newest first.
- * One row per round (number, time, player, bet, status, what it paid back); open a row for each of
- * its transactions with Suiscan links, and a link to check the round on the Verify view.
+ * One row per round (number, time, player, bet, status, payout); open a row for each of its
+ * transactions with Suiscan links (bond awards and slashed verifiers included), the player's net for
+ * the round, and a link to check the round on the Verify view.
  * "Mine" narrows it to rounds the connected wallet took part in, with what they did to its balance.
  */
 import { useState } from 'react'
@@ -36,24 +37,20 @@ const STATUS_TEXT: Record<ActivityStatus, string> = {
 }
 
 const short = (value: string) => `${value.slice(0, 6)}…${value.slice(-4)}`
-const sui = (mist: bigint) => `${formatSui(mist)} SUI`
-const signedSui = (mist: bigint) => `${mist < 0n ? '−' : '+'}${sui(mist < 0n ? -mist : mist)}`
+const signed = (mist: bigint) => `${mist < 0n ? '−' : '+'}${formatSui(mist < 0n ? -mist : mist)}`
 
+/** A settled challenge replaces "Paid": the payout column already shows it paid. */
 function statusText(round: RoundActivity): string {
   if (round.status === 'paid' && round.resolution) {
-    return round.resolution.operatorHonest ? 'Paid · challenge failed' : 'Paid · challenge succeeded'
+    return round.resolution.operatorHonest ? 'Challenge failed' : 'Challenge succeeded'
   }
   return STATUS_TEXT[round.status]
 }
 
-/** The full story behind a settled challenge, for the status tooltip. */
 function statusTitle(round: RoundActivity): string | undefined {
   const r = round.resolution
   if (!r) return undefined
-  const who = r.byCommittee ? 'The committee' : 'The admin fallback'
-  return r.operatorHonest
-    ? `Challenge failed: ${who.toLowerCase()} found the operator's result correct, so it stood.`
-    : `Challenge succeeded: ${who.toLowerCase()} found the operator's result wrong, so the round paid on the correct result.`
+  return `Paid · decided by ${r.byCommittee ? 'the committee' : 'the admin fallback'}`
 }
 
 function Address({ value, wallet }: { readonly value: string; readonly wallet: string | null }) {
@@ -96,7 +93,7 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
         <div>
           <h2>On-chain activity</h2>
           <p className="hint">
-            Every round on this deployment, read live from Sui testnet.{' '}
+            Live from Sui testnet · amounts in SUI ·{' '}
             <a href={`${TESTNET_EXPLORER_OBJECT}/${deployment.packageId}`} target="_blank" rel="noreferrer">
               Package
             </a>{' '}
@@ -126,32 +123,31 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
         </div>
       </header>
 
-      {wallet === null && <p className="hint">Connect a wallet on the Play view to filter to your own rounds.</p>}
       {state.error && <p className="error">Couldn't read the chain: {state.error}</p>}
 
       {totals && wallet && (
         <dl className="totals">
           <div>
-            <dt>Rounds played</dt>
+            <dt>Played</dt>
             <dd>{totals.played}</dd>
           </div>
           <div>
             <dt>Spent</dt>
-            <dd>{sui(totals.spentMist)}</dd>
+            <dd>{formatSui(totals.spentMist)}</dd>
           </div>
           <div>
             <dt>Received</dt>
-            <dd>{sui(totals.receivedMist)}</dd>
+            <dd>{formatSui(totals.receivedMist)}</dd>
           </div>
           <div>
-            <dt>Net (before gas)</dt>
-            <dd className={totals.netMist < 0n ? 'loss' : 'gain'}>{signedSui(totals.netMist)}</dd>
+            <dt title="Gas not included">Net</dt>
+            <dd className={totals.netMist < 0n ? 'loss' : 'gain'}>{signed(totals.netMist)}</dd>
           </div>
           <div>
             <dt>Wallet</dt>
             <dd>
               <a href={`${TESTNET_EXPLORER_ACCOUNT}/${wallet}`} target="_blank" rel="noreferrer">
-                All transactions on Suiscan
+                Suiscan ↗
               </a>
             </dd>
           </div>
@@ -161,7 +157,7 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
       {state.loading ? (
         <p className="hint">Reading the chain…</p>
       ) : shown.length === 0 ? (
-        <p className="hint">{mine ? 'This wallet has no rounds on this deployment yet.' : 'No rounds on this deployment yet.'}</p>
+        <p className="hint">{mine ? 'No rounds for this wallet yet.' : 'No rounds yet.'}</p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -172,7 +168,7 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                 <th scope="col">Player</th>
                 <th scope="col" className="num">Bet</th>
                 <th scope="col">Status</th>
-                <th scope="col" className="num">Paid back</th>
+                <th scope="col" className="num">Payout</th>
               </tr>
             </thead>
             {shown.map((r) => {
@@ -208,7 +204,8 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                               <span className="label">{s.label}</span>
                               <span className="detail">{s.detail}</span>
                               <span className="by">
-                                by <Address value={s.sender} wallet={wallet} />
+                                {s.subject ? '' : 'by '}
+                                <Address value={s.subject ?? s.sender} wallet={wallet} />
                               </span>
                               <When ms={s.timestampMs} nowMs={nowMs} />
                               <a
@@ -218,17 +215,28 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                                 rel="noreferrer"
                                 title={s.digest}
                               >
-                                tx {s.digest.slice(0, 6)}… ↗
+                                {s.digest.slice(0, 6)}… ↗
                               </a>
                             </li>
                           ))}
                         </ol>
+                        {r.playerNet && (
+                          <p className="player-net">
+                            Player net{' '}
+                            <strong className={r.playerNet.netMist < 0n ? 'loss' : 'gain'}>
+                              {signed(r.playerNet.netMist)}
+                            </strong>{' '}
+                            <span className="muted">
+                              = {r.playerNet.lines.map((l) => `${l.label.toLowerCase()} ${signed(l.mist)}`).join(' · ')}
+                            </span>
+                          </p>
+                        )}
                         <p className="round-links">
                           <button className="link" onClick={() => onVerify(r.roundId)}>
-                            Check this round on Verify →
+                            Verify →
                           </button>
                           <a href={`${TESTNET_EXPLORER_OBJECT}/${r.round}`} target="_blank" rel="noreferrer">
-                            Round object ↗
+                            Round on Suiscan ↗
                           </a>
                         </p>
                       </td>
@@ -242,8 +250,7 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
       )}
       {state.updatedMs !== null && (
         <p className="hint updated">
-          {shown.length} round{shown.length === 1 ? '' : 's'} · updated {new Date(state.updatedMs).toLocaleTimeString()} ·
-          checks for new transactions every 10 s
+          {shown.length} round{shown.length === 1 ? '' : 's'} · updated {new Date(state.updatedMs).toLocaleTimeString()}
         </p>
       )}
     </section>

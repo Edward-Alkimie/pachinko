@@ -131,8 +131,9 @@ Then play a round: see [Run → Play a round on testnet](#play-a-round-on-testne
    Share a round as `#verify/<round>`.
    Under it, **Advanced: replay any seed** plays any seed and round id, on-chain or not.
 7. **Activity** (top of the page, `#activity`): every round on the deployment, read live from Sui and refreshed
-   every 10 s: player, bet, status and what it paid back. Click a round to see each of its transactions
-   (bet, seed, result, challenge, votes, payout) with Suiscan links, or open it on **Verify**. **Mine** narrows it
+   every 10 s: player, bet, status and payout. Click a round to see each of its transactions (bet, seed, result,
+   challenge, votes, slashed verifiers, payout) with Suiscan links and the player's net for the round (bet, payout,
+   and the challenge bond won or lost), or open it on **Verify**. **Mine** narrows it
    to the connected wallet's rounds and shows what they spent, received and netted.
 
 No browser? `npm run bet:testnet` bets, follows the round in the terminal, and challenges if the result doesn't match its replay.
@@ -168,6 +169,17 @@ Open the page with `npm run dev`.
 2. Set `OPERATOR_CHEAT=shortchange`, then run `npm run operator` and `npm run verifier` in two terminals.
 3. **Play on-chain** → **Challenge** → 3 verifiers are drawn and vote. The panel shows their votes and the verdict.
 
+**Cheating verifier** (the committee slashes it)
+1. Once: exactly 3 keys in `VERIFIER_PRIVATE_KEYS`, registered with `npm run verifiers:setup` (a pool of 3 means
+   the cheater is always drawn). Optionally `VERIFIER_CHEAT_INDEX=1|2|3` picks the cheating key (default: the last).
+2. Run `npm run operator` and `npm run verifier:cheat` (instead of `npm run verifier`) in two terminals.
+   - With `OPERATOR_CHEAT=shortchange`: the cheater copies the operator's forged result (collusion).
+   - Without it: the cheater votes a made-up wrong result against the honest operator.
+3. **Play on-chain** → **Challenge**. The cheater votes first (`LIE vote` in its log), then the 2 honest keys outvote it.
+   The contract takes half the cheater's stake, splits it between the 2 honest verifiers, and removes the cheater
+   from the pool (`VerifierSlashed` in the deciding vote's transaction on Suiscan). A cheating operator also loses its bond.
+4. The pool is now 2, too few for a committee: run `npm run verifiers:setup` again to re-register the cheater.
+
 Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** → round number.
 
 ## Commands
@@ -184,6 +196,7 @@ Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** 
 | `npm run bet:testnet` | Player side only: bet, follow the round, replay it and challenge on a mismatch (needs the operator) |
 | `npm run verifiers:setup` | Fund and register the `VERIFIER_PRIVATE_KEYS` in your House's verifier pool (safe to re-run) |
 | `npm run verifier` | Verifier node: draws the committee of a challenged round and votes with every drawn key |
+| `npm run verifier:cheat` | Demo: same, but one key (`VERIFIER_CHEAT_INDEX`, default the last) votes a wrong result first, so the honest votes get it slashed |
 
 ## Who owns what
 

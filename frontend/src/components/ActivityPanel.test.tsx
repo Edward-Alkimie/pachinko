@@ -63,10 +63,10 @@ describe('ActivityPanel', () => {
     fireEvent.click(toggles[1])
     expect(screen.getByText('Bet placed')).toBeTruthy()
     expect(screen.getByText('Paid out')).toBeTruthy()
-    const txLink = screen.getByRole('link', { name: /tx PaidMi/ })
+    const txLink = screen.getByRole('link', { name: /PaidMi/ })
     expect(txLink.getAttribute('href')).toBe(`${chain.TESTNET_EXPLORER_TX}/PaidMine`)
 
-    fireEvent.click(screen.getByRole('button', { name: /Check this round on Verify/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify →' }))
     expect(onVerify).toHaveBeenCalledWith(1n)
   })
 
@@ -77,7 +77,7 @@ describe('ActivityPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Mine' }))
     expect(screen.getAllByRole('button', { name: /#\d/ }).map((b) => b.textContent)).toEqual(['▸ #1'])
-    expect(screen.getByText('+0.0200 SUI')).toBeTruthy()
+    expect(screen.getByText('+0.0200')).toBeTruthy()
     expect(screen.getByText('you')).toBeTruthy()
   })
 

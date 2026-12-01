@@ -1,7 +1,7 @@
 /**
  * Everything that happened on one deployment, read straight from the chain: each successful
  * transaction that called one of the round's entry functions, with its time, sender and decoded
- * round events (docs/SPEC.md §7). The node only pages transaction lists filtered by one fully
+ * round events (docs/SPEC.md §7), plus any verifier slashed in it. The node only pages transaction lists filtered by one fully
  * qualified function, so there is one oldest-first scan per entry function (in parallel), merged by
  * checkpoint. Pass the returned cursor back to fetch only newer transactions.
  */
@@ -15,11 +15,12 @@ import {
   Resolved,
   RoundCreated,
   SeedDrawn,
+  VerifierSlashed,
   Voted,
   eventType,
 } from './events'
 
-/** The round events the activity feed decodes (pool events like `VerifierJoined` are left out). */
+/** The round events the activity feed decodes (pool joins and leaves are left out). */
 const ROUND_EVENTS = {
   RoundCreated,
   SeedDrawn,
@@ -38,6 +39,15 @@ export type RoundEventName = keyof typeof ROUND_EVENTS
 export type RoundEvent = {
   [K in RoundEventName]: { readonly name: K; readonly data: (typeof ROUND_EVENTS)[K]['$inferType'] }
 }[RoundEventName]
+
+/** A verifier losing half its stake for a wrong vote: emitted in the round's deciding transaction. */
+export interface SlashEvent {
+  readonly name: 'VerifierSlashed'
+  readonly data: typeof VerifierSlashed.$inferType
+}
+
+/** What an activity transaction holds: its round events and any slash, in emitted order. */
+export type ActivityEvent = RoundEvent | SlashEvent
 
 /**
  * Every entry function that emits round events, in the order a round calls them (the tie-break for
@@ -66,8 +76,8 @@ export interface ActivityTx {
   /** When its checkpoint was made, or `null` if the node did not say. */
   readonly timestampMs: number | null
   readonly sender: string
-  /** Its round events, in emitted order. */
-  readonly events: readonly RoundEvent[]
+  /** Its round events and slashes, in emitted order (at least one round event). */
+  readonly events: readonly ActivityEvent[]
 }
 
 /** Where each entry function's scan got to (absent or `null` = nothing read yet). */
@@ -88,6 +98,12 @@ export function parseRoundEvent(packageId: string, type: string, bytes: Uint8Arr
     }
   }
   return null
+}
+
+/** A round event or a `VerifierSlashed` of `packageId`, else `null`. */
+export function parseActivityEvent(packageId: string, type: string, bytes: Uint8Array): ActivityEvent | null {
+  if (type === eventType(packageId, 'VerifierSlashed')) return { name: 'VerifierSlashed', data: VerifierSlashed.parse(bytes) }
+  return parseRoundEvent(packageId, type, bytes)
 }
 
 /** Oldest first: by checkpoint, then by where the call comes in a round. */
@@ -124,8 +140,8 @@ async function scanCalls(
       if (result.$kind !== 'Transaction') continue
       const tx = result.Transaction
       const raw = tx.events ?? []
-      const events = raw.flatMap((e) => parseRoundEvent(packageId, e.eventType, e.bcs) ?? [])
-      if (events.length === 0) continue
+      const events = raw.flatMap((e) => parseActivityEvent(packageId, e.eventType, e.bcs) ?? [])
+      if (!events.some((e) => e.name !== 'VerifierSlashed')) continue
       txs.push({
         digest: tx.digest,
         call,

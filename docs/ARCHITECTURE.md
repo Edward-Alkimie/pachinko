@@ -210,7 +210,9 @@ picks up where it stopped. Challenged rounds are left to the committee (and the 
 
 **Committee** (`npm run verifier`, keys in `VERIFIER_PRIVATE_KEYS`): `listEvents(Challenged)` → no committee yet →
 `selectCommitteeTx` (draws 3 with `sui::random`) → each drawn key: `runRound(seed)` → `voteTx(outcomes)`; the
-second matching vote settles the round on-chain (`Resolved.by_committee = true`). That transaction removes the
+second matching vote settles the round on-chain (`Resolved.by_committee = true`). Demo: `npm run verifier:cheat`
+makes one key vote first with a wrong result (`lyingOutcomes`: the operator's result if it is forged, else a made-up
+one), so the honest quorum slashes it (`VerifierSlashed`); a vote cast after the deciding one is never slashed. That transaction removes the
 `Dispute` object, so the browser reads the final votes back with `findCommitteeVotes` and keeps them on screen.
 
 **Arbiter** (fallback; same process, when the key also holds the `AdminCap`): `listEvents(Challenged)` → wait
@@ -228,16 +230,17 @@ App #activity ─▶ <ActivityPanel deployment client onVerify>
   fetchActivity(after = cursor)  (chain/activity.ts)
     one scan per ROUND_ENTRY_FUNCTIONS (create_round … finalize, refund_unsubmitted), in parallel:
       client.core.listTransactions({ function: pkg::module::fn, include: events, after })
-        → successful txs: digest · checkpoint · timestampMs · sender · parseRoundEvent(events)
+        → successful txs: digest · checkpoint · timestampMs · sender · parseActivityEvent(events) (round events + VerifierSlashed)
     → mergeActivity (once per digest, by checkpoint) + a cursor per function
                     │  every 10 s (and Refresh): only the new transactions
                     ▼
   roundsFrom(txs)  (frontend/onchain/activity.ts, pure) → RoundActivity per round, newest first:
-    player · bet · status (waitingSeed / seeded / submitted / challenged / paid / refunded) · paid back · steps
+    player · bet · status (waitingSeed / seeded / submitted / challenged / paid / refunded) · payout · steps
+    (incl. whose bond was lost, slashed verifiers) · playerNet (bet, payout / refund, bond won = award − own bond, or bond lost)
                     │
      "Mine" (connected wallet): involves(round, wallet) → walletTotals (spent, received, net before gas)
                     ▼
-  table row per round ─(open)─▶ each step: label · amount · sender · time · Suiscan tx link
+  table row per round ─(open)─▶ each step: label · amount · sender (or slashed verifier) · time · Suiscan tx link · player net
                                  "Check this round on Verify" → #verify/<round>   ·   Round object ↗
 ```
 
@@ -305,13 +308,13 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `WalletPanel` | components/WalletPanel.tsx | "Connect <wallet>" per Sui wallet (dApp Kit `useWallets`), or address (explorer link) + Copy + Disconnect | ✅ |
 | `useOnchainRound` / `phaseFor` | hooks/useOnchainRound.ts | play(): wallet signs `createRoundTx` → poll `fetchRound` (failed reads retried; keeps `submitDeadlineMs`) → `onSeed` once the seed is on-chain (replay playing → done / interrupted) → `fetchSubmission` (deadline, hash) → `fetchDispute` + `fetchSubmission` while challenged (votes are compared with the submitted result) → `findFinalized` + `findResolved` (payout, verdict), and `findCommitteeVotes` if it was challenged (the settled votes stay shown); `challenge()` / `refund()` sign `challengeTx` / `refundUnsubmittedTx`; `replayAgain()`; phases idle → signing → waitingSeed → waitingResult → verifying → challenged → final / refunded / error | ✅ |
 | `stageOf` / `replayCheck` / `canRefund` / `committeeVotes` | hooks/useOnchainRound.ts | (pure) what the panel shows: `playing` while the board animates, else the chain phase; replay vs submitted → match / mismatch / unavailable; refund allowed (seeded, past the submit deadline); each drawn verifier's vote vs the operator's submitted result → waiting / matchesOperator / differsFromOperator | ✅ |
-| `settlement` | onchain/settlement.ts | (pure) finished round → the wallet's lines (bet, challenge bond, payout, bond award; or bet + refund) and net | ✅ |
+| `settlement` | onchain/settlement.ts | (pure) finished round → the wallet's lines (bet, payout, and if it challenged: bond won = award − own bond, or bond lost; or bet + refund) and net | ✅ |
 | `VerifyPanel` | components/VerifyPanel.tsx | Verify page: round number → what the chain records (round / player / bet / seed, Operator submitted / Payout used hashes with **Copy**, challenger, committee votes, verdict, payout or refund) and the round plays on the board by itself; when the balls land, that replay's hash is the check (This page's replay row, ✓/✗ marks, summary verdict). A board busy with another round (not a Verify replay) waits for **Replay on the board**; `ReplayCommand` for a check that doesn't trust the page | ✅ |
 | `useVerifyRound` | hooks/useVerifyRound.ts | verify(n): `findRoundByNumber` → `fetchRound` + `fetchRoundHistory`; replayOnBoard(): `playOnBoard(seed, round_id)` (App's `useRound.start`) resolves with the replay hash once the balls land → `replayHash` (replay none → playing → done / interrupted); `ownReplayPlaying` | ✅ |
 | `verdictOf` / `paidHash` / `parseRoute` / `routeHash` | onchain/verify.ts | (pure) round status + history + replay → verified / caught / upheld / unchallenged (wrong result, nobody challenged) / paidMismatch (wrong even after a challenge) / refunded / inProgress; the `#verify/<round>` and `#activity` routes | ✅ |
-| `ActivityPanel` | components/ActivityPanel.tsx | Activity view (Flow H): every round on the deployment, newest first (round, when, player, bet, status, paid back); a row opens into its transactions (label, amount, sender, time, Suiscan tx link) with **Check this round on Verify** and the Round object link; **All rounds / Mine** (connected wallet) with its totals; Package / House links; Refresh | ✅ |
+| `ActivityPanel` | components/ActivityPanel.tsx | Activity view (Flow H): every round on the deployment, newest first (round, when, player, bet, status, payout); a row opens into its transactions (label, amount, sender or slashed verifier, time, Suiscan tx link) and the player's net with **Check this round on Verify** and the Round object link; **All rounds / Mine** (connected wallet) with its totals; Package / House links; Refresh | ✅ |
 | `useActivity` | hooks/useActivity.ts | `fetchActivity` on mount, then every 10 s after the saved cursor → `mergeActivity`; one read at a time; a failed read keeps what was shown; → `roundsFrom` | ✅ |
-| `roundsFrom` / `involves` / `walletTotals` / `timeAgo` | onchain/activity.ts | (pure) activity txs → `RoundActivity` per round (status, paid back, challenge, resolution: upheld / overturned and by whom, committee, steps); does a wallet take part; its spent / received / net (same lines as `settlement`); `5 min ago` | ✅ |
+| `roundsFrom` / `involves` / `walletTotals` / `timeAgo` | onchain/activity.ts | (pure) activity txs → `RoundActivity` per round (status, payout, challenge, resolution and by whom, committee, slashes, `playerNet`, steps); does a wallet take part; its spent / received / net (same lines as `settlement`, plus stake lost to a slash); `5 min ago` | ✅ |
 | `ONCHAIN` / `selectDeployment` | onchain/deployment.ts | `VITE_PACHINKO_DEPLOYMENT` → that `chain/src/deployments/*.json` (Vite glob), or off + reason | ✅ |
 | `getDAppKit` | onchain/dappKit.ts | dApp Kit instance for testnet (gRPC client, Slush web wallet), created on first use | ✅ |
 
@@ -335,8 +338,9 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `parseCheat` / `forgeOutcomes` | src/operator/cheat.ts | demo only: `OPERATOR_CHEAT=shortchange` → every ball reported as never landed; the operator submits them with a matching hash | ✅ |
 | operator CLI | src/operator/main.ts | `npm run operator`: checks the key owns the `OperatorCap` (and runs the fallback arbiter if it also owns the `AdminCap`), polls every 2 s (Flow G) | ✅ |
 | `verifierAction` | src/verifier/nextVote.ts | on-chain `RoundView` + `DisputeView` + own address → `select` (no committee yet) / `vote` (drawn, not voted) / `done` (pure) | ✅ |
-| `createVerifier` → `tick` | src/verifier/verifier.ts | poll `Challenged` events; draw the committee once; every drawn key re-runs the round and votes; retry failures after 30 s | ✅ |
-| verifier CLI | src/verifier/main.ts | `npm run verifier`: keys from `VERIFIER_PRIVATE_KEYS`, reports which are in the pool, polls every 2 s | ✅ |
+| `createVerifier` → `tick` | src/verifier/verifier.ts | poll `Challenged` events; draw the committee once; every drawn key re-runs the round and votes; with a `cheater`, that key votes first with `lyingOutcomes` (reads `fetchSubmission`); retry failures after 30 s | ✅ |
+| `parseCheatIndex` / `lyingOutcomes` | src/verifier/cheat.ts | demo only: `VERIFIER_CHEAT_INDEX` (1-based, default last) → cheating key; honest + submitted outcomes → a wrong vote (copy a forged submission, else every ball "never landed") | ✅ |
+| verifier CLI | src/verifier/main.ts | `npm run verifier`: keys from `VERIFIER_PRIVATE_KEYS`, reports which are in the pool, polls every 2 s; `npm run verifier:cheat` (`--cheat`) marks the cheating key and warns unless the pool is exactly 3 | ✅ |
 | `loadRepoEnv` / `testnetClient` / `runUntilStopped` / `log` | src/onchain.ts | start-up shared by the operator and verifier CLIs: .env, gRPC client, one-role-at-a-time loop | ✅ |
 
 ### `backend/` (Django)
@@ -389,7 +393,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `signAndExecute` / `readEvent` | execute.ts | keypair + tx → executed tx (throws on abort, waits for indexing); decode one event | scripts, operator | ✅ |
 | `findFinalized` / `findResolved` | events.ts | round object id → its `Finalized` event (payout) / `Resolved` event (verdict, bond award), or `null` (ascending scan) | scripts, frontend | ✅ |
 | `findCommitteeVotes` | events.ts | round object id → its committee + votes (`DisputeView`) from `CommitteeSelected` + `Voted` events, or `null`; for settled rounds, whose `Dispute` object is gone | OnchainPanel (final) | ✅ |
-| `fetchActivity` / `mergeActivity` / `parseRoundEvent` / `ROUND_ENTRY_FUNCTIONS` | activity.ts | package id (+ cursor) → its successful round transactions (digest, checkpoint, time, sender, decoded round events), one paged scan per entry function, merged by checkpoint, + the next cursor | Activity view | ✅ |
+| `fetchActivity` / `mergeActivity` / `parseRoundEvent` / `parseActivityEvent` / `ROUND_ENTRY_FUNCTIONS` | activity.ts | package id (+ cursor) → its successful round transactions (digest, checkpoint, time, sender, decoded round events and `VerifierSlashed`), one paged scan per entry function, merged by checkpoint, + the next cursor | Activity view | ✅ |
 | `findRoundByNumber` / `fetchRoundHistory` | events.ts | round number → its `RoundCreated`; round object id → `RoundHistory` (submitted, challenged, committee, votes, resolved, finalized, refunded) from its events | Verify page | ✅ |
 
 ### `scripts/` (testnet tooling)

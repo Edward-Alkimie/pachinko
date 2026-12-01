@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { describe, expect, it } from 'vitest'
 import { ROUND_ENTRY_FUNCTIONS, fetchActivity, mergeActivity, parseRoundEvent, type ActivityTx } from '../src/activity'
-import { RoundCreated, SeedDrawn, VerifierJoined, eventType } from '../src/events'
+import { RoundCreated, SeedDrawn, VerifierJoined, VerifierSlashed, eventType } from '../src/events'
 
 const PKG = `0x${'01'.repeat(32)}`
 const id = (byte: string) => `0x${byte.repeat(32)}`
@@ -13,8 +13,9 @@ const OPERATOR = id('0f')
 const created = RoundCreated.serialize({ round: ROUND, round_id: 1, player: PLAYER, bet: 10, config_version: 'v' }).toBytes()
 const seeded = SeedDrawn.serialize({ round: ROUND, round_id: 1, seed: [1, 2], submit_deadline_ms: 5 }).toBytes()
 const joined = VerifierJoined.serialize({ verifier: id('05'), stake: 1 }).toBytes()
+const slashed = VerifierSlashed.serialize({ verifier: id('06'), amount: 4 }).toBytes()
 
-const event = (name: 'RoundCreated' | 'SeedDrawn' | 'VerifierJoined', bcs: Uint8Array, sender = PLAYER) => ({
+const event = (name: 'RoundCreated' | 'SeedDrawn' | 'VerifierJoined' | 'VerifierSlashed', bcs: Uint8Array, sender = PLAYER) => ({
   eventType: eventType(PKG, name),
   bcs,
   sender,
@@ -74,8 +75,9 @@ describe('fetchActivity', () => {
       { digest: 'bet2', checkpoint: 9, events: [event('RoundCreated', created)] },
     ],
     'round::draw_seed': [
-      { digest: 'seed', checkpoint: 7, events: [event('SeedDrawn', seeded, OPERATOR)] },
+      { digest: 'seed', checkpoint: 7, events: [event('SeedDrawn', seeded, OPERATOR), event('VerifierSlashed', slashed, OPERATOR)] },
       { digest: 'pool', checkpoint: 8, events: [event('VerifierJoined', joined)] },
+      { digest: 'slashOnly', checkpoint: 8, events: [event('VerifierSlashed', slashed)] },
     ],
   }
 
@@ -87,15 +89,15 @@ describe('fetchActivity', () => {
       checkpoint: '7',
       timestampMs: 70,
       sender: OPERATOR,
-      events: [{ name: 'SeedDrawn' }],
+      events: [{ name: 'SeedDrawn' }, { name: 'VerifierSlashed', data: { verifier: id('06'), amount: '4' } }],
     })
-    expect(page.cursor).toMatchObject({ 'round::create_round': '2', 'round::draw_seed': '1', 'verification::vote': null })
+    expect(page.cursor).toMatchObject({ 'round::create_round': '2', 'round::draw_seed': '2', 'verification::vote': null })
   })
 
   it('continues each scan after its cursor, keeping it when nothing is new', async () => {
-    const later = await fetchActivity(fakeClient(byCall), PKG, { 'round::create_round': '1', 'round::draw_seed': '1' })
+    const later = await fetchActivity(fakeClient(byCall), PKG, { 'round::create_round': '1', 'round::draw_seed': '2' })
     expect(later.txs.map((t) => t.digest)).toEqual(['bet2'])
-    expect(later.cursor['round::draw_seed']).toBe('1')
+    expect(later.cursor['round::draw_seed']).toBe('2')
   })
 })
 

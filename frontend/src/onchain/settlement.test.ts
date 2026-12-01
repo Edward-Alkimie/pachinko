@@ -22,20 +22,21 @@ describe('settlement', () => {
     })
   })
 
-  it('won challenge: bond out, true payout in, bond award in', () => {
+  it('won challenge: true payout in, plus the bond won (award minus own bond)', () => {
     const state = {
       phase: 'final' as const,
       payoutMist: 10n,
       challengeDigest: 'TX',
       resolution: { operatorHonest: false, winner: ME, awardMist: 15n, byCommittee: true },
     }
-    expect(settlement(state, ME, BET, BOND)?.netMist).toBe(5n)
-    expect(settlement(state, ME, BET, BOND)?.lines.map((l) => l.label)).toEqual([
-      'Bet',
-      'Challenge bond',
-      'Payout',
-      'Bond award',
-    ])
+    expect(settlement(state, ME, BET, BOND)).toEqual({
+      lines: [
+        { label: 'Bet', mist: -10n },
+        { label: 'Payout', mist: 10n },
+        { label: 'Bond won', mist: 5n },
+      ],
+      netMist: 5n,
+    })
   })
 
   it('lost challenge: the bond is gone', () => {
@@ -46,6 +47,7 @@ describe('settlement', () => {
       resolution: { operatorHonest: true, winner: '0xoperator', awardMist: 15n, byCommittee: true },
     }
     expect(settlement(state, ME, BET, BOND)?.netMist).toBe(-10n)
+    expect(settlement(state, ME, BET, BOND)?.lines.at(-1)).toEqual({ label: 'Bond lost', mist: -10n })
   })
 
   it('refunded: the bet comes back, net zero', () => {

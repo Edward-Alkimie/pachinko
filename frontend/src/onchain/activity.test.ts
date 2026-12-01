@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ActivityTx, RoundEvent } from '@pachinko/chain'
+import type { ActivityEvent, ActivityTx, RoundEvent } from '@pachinko/chain'
 import { involves, roundsFrom, timeAgo, walletTotals } from './activity'
 
 const id = (byte: string) => `0x${byte.repeat(32)}`
@@ -11,7 +11,7 @@ const R2 = id('a2')
 const HASH = [7]
 
 let n = 0
-const tx = (sender: string, ...events: RoundEvent[]): ActivityTx => ({
+const tx = (sender: string, ...events: ActivityEvent[]): ActivityTx => ({
   digest: `d${++n}`,
   call: 'round::create_round',
   checkpoint: String(n),
@@ -51,10 +51,10 @@ describe('roundsFrom', () => {
     const r1 = rounds[1]
     expect(r1).toMatchObject({ player: PLAYER, betMist: 10_000_000n, startedMs: r1.steps[0].timestampMs })
     expect(r1.steps.map((s) => [s.label, s.detail, s.sender])).toEqual([
-      ['Bet placed', '0.0100 SUI', PLAYER],
-      ['Seed drawn (Sui randomness)', null, OPERATOR],
-      ['Operator posted result', 'bond 0.0000 SUI', OPERATOR],
-      ['Paid out', '0.0300 SUI', OPERATOR],
+      ['Bet placed', '0.0100', PLAYER],
+      ['Seed drawn', null, OPERATOR],
+      ['Result posted', 'bond 0.0000', OPERATOR],
+      ['Paid out', '0.0300', OPERATOR],
     ])
   })
 
@@ -75,6 +75,7 @@ describe('roundsFrom', () => {
       tx(
         id('52'),
         { name: 'Voted', data: { round: R1, round_id: '1', voter: id('52'), result_hash: HASH } },
+        { name: 'VerifierSlashed', data: { verifier: id('53'), amount: '10000000' } },
         {
           name: 'Resolved',
           data: { round: R1, round_id: '1', operator_honest: false, winner: CHALLENGER, award: '9', by_committee: true, result_hash: HASH },
@@ -86,8 +87,59 @@ describe('roundsFrom', () => {
       status: 'paid',
       returnedMist: 0n,
       resolution: { operatorHonest: false, winner: CHALLENGER, awardMist: 9n },
+      slashes: [{ verifier: id('53'), amountMist: 10_000_000n }],
     })
-    expect(settled.steps.slice(1).map((s) => s.label)).toEqual(['Challenged', 'Verifier voted', 'Challenge settled', 'Paid out'])
+    expect(settled.steps.slice(1).map((s) => [s.label, s.detail, s.subject])).toEqual([
+      ['Challenged', 'bond 0.0000', null],
+      ['Voted', null, null],
+      ['Slashed', '−0.0100 stake', id('53')],
+      ['Challenge succeeded', "operator's bond lost", null],
+      ['Paid out', '0.0000', null],
+    ])
+  })
+
+  /** Rounds #2 and #4 of the kiana deployment: same payout, but the bonds go opposite ways. */
+  it("gives the player's net, bonds included", () => {
+    const BET = '10000000'
+    const challenged = (round: string): RoundEvent => ({
+      name: 'Challenged',
+      data: { round, round_id: '1', challenger: PLAYER, bond: BET },
+    })
+    const resolved = (round: string, operatorHonest: boolean): RoundEvent => ({
+      name: 'Resolved',
+      data: {
+        round,
+        round_id: '1',
+        operator_honest: operatorHonest,
+        winner: operatorHonest ? OPERATOR : PLAYER,
+        award: '15000000',
+        by_committee: true,
+        result_hash: HASH,
+      },
+    })
+    const paid = (round: string): RoundEvent => ({
+      name: 'Finalized',
+      data: { round, round_id: '1', player: PLAYER, payout: BET, result_hash: HASH },
+    })
+    const [lost, won] = roundsFrom([
+      tx(PLAYER, created(R1, 2)),
+      tx(PLAYER, challenged(R1)),
+      tx(id('52'), resolved(R1, false), paid(R1)),
+      tx(PLAYER, created(R2, 4)),
+      tx(PLAYER, challenged(R2)),
+      tx(id('52'), resolved(R2, true), paid(R2)),
+    ])
+    expect(won.roundId).toBe(2n)
+    expect(won.playerNet).toEqual({
+      lines: [
+        { label: 'Bet', mist: -10_000_000n },
+        { label: 'Payout', mist: 10_000_000n },
+        { label: 'Bond won', mist: 5_000_000n },
+      ],
+      netMist: 5_000_000n,
+    })
+    expect(lost.playerNet?.netMist).toBe(-10_000_000n)
+    expect(roundsFrom([tx(PLAYER, created(R1, 1))])[0].playerNet).toBeNull()
   })
 
   it('marks refunds, and leaves out rounds whose bet it never saw', () => {
@@ -97,6 +149,7 @@ describe('roundsFrom', () => {
       tx(PLAYER, { name: 'Refunded', data: { round: R1, round_id: '1', player: PLAYER, amount: '10000000' } }),
     ])
     expect(rounds.map((r) => [r.round, r.status, r.returnedMist])).toEqual([[R1, 'refunded', 10_000_000n]])
+    expect(rounds[0].playerNet?.netMist).toBe(0n)
   })
 })
 
@@ -132,6 +185,15 @@ describe('involves / walletTotals', () => {
       receivedMist: 20n,
       netMist: 20n - 10_000_007n,
     })
+  })
+
+  it("counts a slashed verifier's lost stake", () => {
+    const slashedRounds = roundsFrom([
+      tx(PLAYER, created(R1, 1)),
+      tx(id('52'), { name: 'VerifierSlashed', data: { verifier: id('53'), amount: '4' } }, submitted(R1)),
+    ])
+    expect(slashedRounds.filter((r) => involves(r, id('53')))).toHaveLength(1)
+    expect(walletTotals(slashedRounds, id('53'))).toMatchObject({ spentMist: 4n, netMist: -4n })
   })
 })
 

@@ -11,6 +11,7 @@
     "replay": "npm run replay -w physics-service --",
     "operator": "npm run operator -w physics-service",
     "verifier": "npm run verifier -w physics-service",
+    "verifier:cheat": "npm run verifier:cheat -w physics-service",
     "deploy:testnet": "npm run deploy:testnet -w scripts",
     "bet:testnet": "npm run bet:testnet -w scripts",
     "verifiers:setup": "npm run verifiers:setup -w scripts"
