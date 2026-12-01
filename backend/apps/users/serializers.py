@@ -8,12 +8,18 @@ from .models import User
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """Public view of an account: never includes the password hash."""
+    """Public view of an account: never includes the password hash. `wallet`: linked address or null."""
+
+    wallet = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "username"]
+        fields = ["id", "username", "wallet"]
         read_only_fields = fields
+
+    def get_wallet(self, user: User) -> str | None:
+        link = getattr(user, "wallet", None)  # reverse one-to-one: none linked → None
+        return link.address if link is not None else None
 
 
 USERNAME_TAKEN = "A user with that username already exists."
