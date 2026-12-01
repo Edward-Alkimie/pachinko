@@ -91,7 +91,7 @@ describe('roundsFrom', () => {
     })
     expect(settled.steps.slice(1).map((s) => [s.label, s.detail, s.subject])).toEqual([
       ['Challenged', 'bond 0.0000', null],
-      ['Voted', null, null],
+      ['Verifier voted', null, null],
       ['Slashed', '−0.0100 stake', id('53')],
       ['Challenge succeeded', "operator's bond lost", null],
       ['Paid out', '0.0000', null],

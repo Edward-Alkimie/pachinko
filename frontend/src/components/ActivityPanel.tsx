@@ -169,6 +169,7 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                 <th scope="col" className="num">Bet</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="num">Payout</th>
+                <th scope="col" className="num">Tx</th>
               </tr>
             </thead>
             {shown.map((r) => {
@@ -194,32 +195,34 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                       </span>
                     </td>
                     <td className="num">{r.returnedMist === null ? '—' : formatSui(r.returnedMist)}</td>
+                    <td className="num">
+                      <a href={`${TESTNET_EXPLORER_OBJECT}/${r.round}`} target="_blank" rel="noreferrer" title="Round object on Suiscan">
+                        round ↗
+                      </a>
+                    </td>
                   </tr>
+                  {isOpen &&
+                    r.steps.map((s, i) => (
+                      <tr key={`${s.digest}:${i}`} className="step">
+                        <td className="label">{s.label}</td>
+                        <td />
+                        <td>
+                          {s.subject ? '' : 'by '}
+                          <Address value={s.subject ?? s.sender} wallet={wallet} />
+                        </td>
+                        <td />
+                        <td>{s.detail}</td>
+                        <td />
+                        <td className="num">
+                          <a className="mono" href={`${TESTNET_EXPLORER_TX}/${s.digest}`} target="_blank" rel="noreferrer" title={s.digest}>
+                            {s.digest.slice(0, 6)}… ↗
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
                   {isOpen && (
-                    <tr className="steps">
-                      <td colSpan={6}>
-                        <ol>
-                          {r.steps.map((s, i) => (
-                            <li key={`${s.digest}:${i}`}>
-                              <span className="label">{s.label}</span>
-                              <span className="detail">{s.detail}</span>
-                              <span className="by">
-                                {s.subject ? '' : 'by '}
-                                <Address value={s.subject ?? s.sender} wallet={wallet} />
-                              </span>
-                              <When ms={s.timestampMs} nowMs={nowMs} />
-                              <a
-                                className="mono"
-                                href={`${TESTNET_EXPLORER_TX}/${s.digest}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                title={s.digest}
-                              >
-                                {s.digest.slice(0, 6)}… ↗
-                              </a>
-                            </li>
-                          ))}
-                        </ol>
+                    <tr className="step-foot">
+                      <td colSpan={7}>
                         {r.playerNet && (
                           <p className="player-net">
                             Player net{' '}
@@ -233,11 +236,8 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
                         )}
                         <p className="round-links">
                           <button className="link" onClick={() => onVerify(r.roundId)}>
-                            Verify →
+                            Verify this round →
                           </button>
-                          <a href={`${TESTNET_EXPLORER_OBJECT}/${r.round}`} target="_blank" rel="noreferrer">
-                            Round on Suiscan ↗
-                          </a>
                         </p>
                       </td>
                     </tr>

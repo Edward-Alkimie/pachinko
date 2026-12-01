@@ -66,7 +66,7 @@ describe('ActivityPanel', () => {
     const txLink = screen.getByRole('link', { name: /PaidMi/ })
     expect(txLink.getAttribute('href')).toBe(`${chain.TESTNET_EXPLORER_TX}/PaidMine`)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Verify →' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verify this round →' }))
     expect(onVerify).toHaveBeenCalledWith(1n)
   })
 

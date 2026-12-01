@@ -46,15 +46,12 @@
 .activity-panel .status.challenged { background: #3d2226; color: #e06c75; }
 .activity-panel .status.submitted { background: #24304a; color: #88c0d0; }
 
-.activity-panel tr.steps td { background: #1e2838; white-space: normal; padding: 4px 8px 12px 28px; }
-.activity-panel tr.steps ol { margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; font-size: 0.85rem; }
-.activity-panel tr.steps li { display: grid; grid-template-columns: 10em 11em 9em 6.5em auto; gap: 8px; align-items: baseline; }
-.activity-panel tr.steps .detail, .activity-panel tr.steps time, .activity-panel tr.steps .by { color: #8a94a6; }
-.activity-panel .player-net { margin: 8px 0 0; font-size: 0.85rem; }
+.activity-panel tbody.open td { background: #1e2838; }
+/* Step rows share the round table's columns, so each value sits under its heading. */
+.activity-panel tr.step td { padding: 3px 8px; border-bottom: none; font-size: 0.85rem; color: #8a94a6; }
+.activity-panel tr.step td.label { padding-left: 28px; color: #e6e9ef; }
+.activity-panel tr.step-foot td { padding: 6px 8px 12px 28px; white-space: normal; }
+.activity-panel .player-net { margin: 0; font-size: 0.85rem; }
 .activity-panel .player-net .gain { color: #98c379; }
 .activity-panel .player-net .loss { color: #e06c75; }
-.activity-panel .round-links { display: flex; gap: 16px; margin: 8px 0 0; font-size: 0.85rem; }
-
-@media (max-width: 720px) {
-  .activity-panel tr.steps li { grid-template-columns: 1fr auto; }
-}
+.activity-panel .round-links { display: flex; gap: 16px; margin: 6px 0 0; font-size: 0.85rem; }

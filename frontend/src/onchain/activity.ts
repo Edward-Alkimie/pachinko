@@ -71,7 +71,7 @@ function stepOf(event: RoundEvent): Pick<ActivityStep, 'label' | 'detail'> {
     case 'CommitteeSelected':
       return { label: 'Committee drawn', detail: null }
     case 'Voted':
-      return { label: 'Voted', detail: null }
+      return { label: 'Verifier voted', detail: null }
     case 'Resolved':
       return event.data.operator_honest
         ? { label: 'Challenge failed', detail: "challenger's bond lost" }
