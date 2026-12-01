@@ -272,7 +272,6 @@ function App() {
               betMist={BET_MIST}
               settlement={play?.settlement ?? null}
             />
-            <OnchainPanel round={play} />
           </div>
           {route.view === 'verify' && verify && (
             <YourRoundsLive
@@ -302,6 +301,7 @@ function App() {
               {route.view === 'verify' && (
                 <section className="verify-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
               )}
+              {route.view === 'play' && <OnchainPanel round={play} />}
               <ResultPanel
                 config={CONFIG}
                 status={status}

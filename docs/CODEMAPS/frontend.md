@@ -26,8 +26,8 @@ main.tsx → <App>     (useAuth, useRound, usePlayRound, claims map, route)
   ├ Play, left:  <AuthPanel>   絵馬 plaque ← useAuth; wallet link (dApp Kit signPersonalMessage)
   │              <BanzukeLive> 番付 ← useActivity + fetchWalletLinks → rankPlayers
   │              <OmikujiCard> wallet (WalletPanel) + BET / PAYOUT / NET ← settlement()
-  │              <OnchainPanel round> steps, hashes, challenge, refund, committee
-  ├ Play, right: <ResultPanel> tally, board hash, operator claim
+  ├ Play, right: <OnchainPanel round> 検証 this round scroll: step seals, hashes, challenge, refund, committee, hanko
+  │              <ResultPanel> tally, board hash, operator claim (washi card)
   ├ Verify, left:  <YourRoundsLive> 履歴 ← useActivity (your wallet)
   ├ Verify, right: <VerifyPanel board> 検証 scroll: round lookup / pasted seed, verifyChecklist + 印 seal,
   │                 pocket chart, chain record   (no deployment: <SeedInput> + <ResultPanel>)

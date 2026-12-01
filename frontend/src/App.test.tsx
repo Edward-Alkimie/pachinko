@@ -42,6 +42,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // Tabs write the route into the address bar; start every test on the Play view.
+  window.history.replaceState(null, '', window.location.pathname)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -100,6 +102,15 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /打つ/ })).toBeNull()
     // Verify has the replay bar in the tray instead, off until a round is on the board.
     expect((screen.getByLabelText('Replay position') as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it("shows this round's progress as the 検証 scroll in the right column, like the Sakura cabinet", () => {
+    stubCanvas()
+    render(<App />)
+    const round = document.querySelector('.onchain-panel') as HTMLElement
+    expect(round.closest('.col.right')).not.toBeNull()
+    expect(round.closest('.col.left')).toBeNull()
+    expect(screen.getByRole('heading', { name: /this round/ }).textContent).toContain('検証')
   })
 
   it('opens the view named in the address bar', () => {

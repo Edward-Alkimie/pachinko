@@ -1,44 +1,111 @@
-.onchain-panel { display: grid; gap: 10px; background: #18202e; border-radius: 8px; padding: 16px; font-size: 0.9rem; }
-.onchain-panel.off { color: #8a94a6; }
-.onchain-panel .deployment, .onchain-panel .hint { margin: 0; color: #8a94a6; font-size: 0.8rem; }
-.onchain-panel .wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.onchain-panel .wallet-actions { display: flex; gap: 12px; }
-.onchain-panel .wallets { display: grid; gap: 6px; }
-.onchain-panel .wallets button { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.onchain-panel button.link { background: none; border: none; padding: 0; color: #8a94a6; text-decoration: underline; }
-.onchain-panel button.link:hover:not(:disabled) { background: none; color: #e6e9ef; }
-.onchain-panel .status { margin: 0; color: #e5c07b; }
-.onchain-panel .error { margin: 0; color: #e06c75; font-size: 0.85rem; }
-.onchain-panel a { color: #88c0d0; }
-.onchain-panel strong { color: #e5c07b; }
-.onchain-panel .check { margin: 0; font-size: 0.85rem; }
-.onchain-panel .check.unavailable { color: #8a94a6; }
-.onchain-panel .check.match, .onchain-panel .check.overturned, .onchain-panel .check.upheld, .onchain-panel .check.paid { color: #98c379; }
-.onchain-panel .check.mismatch, .onchain-panel .check.unchallenged { color: #e06c75; font-weight: 600; }
-.onchain-panel button.challenge { background: #e06c75; border-color: #e06c75; color: #0b0f17; font-weight: 600; }
-.onchain-panel button.challenge:hover:not(:disabled) { background: #f08a92; border-color: #f08a92; }
-.onchain-panel .settlement { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-.onchain-panel .settlement th { text-align: left; font-weight: normal; color: #8a94a6; padding: 2px 0; }
-.onchain-panel .settlement td { text-align: right; padding: 2px 0; }
-.onchain-panel .settlement .net th, .onchain-panel .settlement .net td { border-top: 1px solid #2c3850; padding-top: 6px; font-weight: 600; color: #e6e9ef; }
-.onchain-panel .settlement .net.gain td { color: #98c379; }
-.onchain-panel .settlement .net.loss td { color: #e06c75; }
-.onchain-panel button.challenge.secondary { background: none; border-color: #2c3850; color: #e6e9ef; font-weight: normal; }
-.onchain-panel button.challenge.secondary:hover:not(:disabled) { background: #2c3850; border-color: #2c3850; }
-.onchain-panel .committee { display: grid; gap: 4px; }
-.onchain-panel .committee-title { margin: 0; color: #8a94a6; font-size: 0.85rem; }
-.onchain-panel .committee ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 0.85rem; }
-.onchain-panel .committee li.waiting { color: #8a94a6; }
-.onchain-panel .committee li.matchesOperator { color: #98c379; }
-.onchain-panel .committee li.differsFromOperator { color: #e06c75; }
-.onchain-panel .result-hashes { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; font-size: 0.85rem; }
-.onchain-panel .result-hashes dt { color: #8a94a6; }
+/* 検証 "this round" scroll (from sakura-pachinko/src/style.css: .scroll, .paper, .seals, .hrow, .cmd, .hanko) */
+.onchain-panel.scroll { position: relative; margin-top: 8px; font-family: var(--font-j); color: var(--ink); }
+.onchain-panel .rod { display: block; height: 14px; background: var(--wood-d); border: 3px solid var(--ink); margin: 0 -14px; }
+.onchain-panel .rod.bottom { height: 18px; }
+.onchain-panel .paper {
+  background: var(--washi);
+  border-left: 3px solid var(--ink);
+  border-right: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 10px #e8dcbc;
+  padding: 20px 26px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+.onchain-panel h2 { margin: 0; text-align: center; font-size: 26px; font-weight: 400; }
+.onchain-panel h2 small { font-size: 18px; color: var(--wood-d); }
+.onchain-panel .deployment { margin: 0; text-align: center; font-size: 12px; color: var(--wood-d); }
+.onchain-panel .hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--wood-d); }
+.onchain-panel .status { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink); }
+.onchain-panel .error { margin: 0; font-size: 13px; color: var(--ver-d); }
+.onchain-panel a { color: var(--ver-d); }
+.onchain-panel strong { color: var(--ver-d); font-weight: 400; }
+.onchain-panel .mono { font: 17px var(--font-v); }
+
+/* Round progress as seal stamps: dashed until done, red when done, gold while current */
+.onchain-panel .round-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.onchain-panel .round-steps li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 2px;
+  text-align: center;
+  font: 15px var(--font-v);
+  line-height: 1;
+  color: #b0a080;
+  border: 3px dashed #c8b89a;
+  background: transparent;
+  border-radius: 0;
+}
+.onchain-panel .round-steps li.done { color: var(--ver); border: 3px solid var(--ver); }
+.onchain-panel .round-steps li.current { color: var(--ink); background: var(--gold); border: 3px solid var(--ink); font-weight: 400; }
+
+/* The check against the board, and the hash rows (Board · Operator submitted · Paid on) */
+.onchain-panel .check { margin: 0; font-size: 14px; line-height: 1.45; border-top: 2px solid #d8ccb0; padding-top: 8px; }
+.onchain-panel .check.unavailable { color: var(--wood-d); }
+.onchain-panel .check.match,
+.onchain-panel .check.overturned,
+.onchain-panel .check.upheld,
+.onchain-panel .check.paid { color: #2f6a3a; }
+.onchain-panel .check.mismatch,
+.onchain-panel .check.unchallenged { color: var(--ver-d); }
+.onchain-panel .result-hashes { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.onchain-panel .result-hashes dt { color: var(--wood-d); }
 .onchain-panel .result-hashes dd { margin: 0; }
-.onchain-panel .result-hashes .match { color: #98c379; }
-.onchain-panel .result-hashes .mismatch { color: #e06c75; }
-.onchain-panel .result-hashes .pending { color: #8a94a6; font-style: italic; }
-.onchain-panel .round-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; }
-.onchain-panel .round-steps li { padding: 2px 8px; border-radius: 999px; border: 1px solid #2c3850; color: #8a94a6; }
-.onchain-panel .round-steps li.done { color: #98c379; border-color: #2f4a35; }
-.onchain-panel .round-steps li.current { color: #0b0f17; background: #e5c07b; border-color: #e5c07b; font-weight: 600; }
-.onchain-panel .section-title { margin: 0; color: #8a94a6; font-size: 0.85rem; }
+.onchain-panel .result-hashes .match { color: #2f6a3a; }
+.onchain-panel .result-hashes .mismatch { color: var(--ver-d); }
+.onchain-panel .result-hashes .pending { color: #9a8a6a; font-style: italic; }
+.onchain-panel .copy-value button.link { color: var(--wood-d); }
+
+/* Challenge / refund: vermilion buttons; a match makes the challenge a quiet one */
+.stage .onchain-panel button {
+  font: 15px var(--font-j);
+  color: var(--ink);
+  background: var(--washi);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  min-height: 38px;
+  padding: 0 12px;
+}
+.stage .onchain-panel button.challenge { color: var(--gold-l); background: var(--ver); border: 3px solid var(--ink); box-shadow: 0 3px 0 0 var(--ink); }
+.stage .onchain-panel button.challenge:hover:not(:disabled) { background: #e85a3e; }
+.stage .onchain-panel button.challenge.secondary { color: var(--ink); background: var(--washi); border: 2px solid var(--ink); box-shadow: none; }
+.stage .onchain-panel button.link { background: none; border: none; padding: 0; min-height: 0; color: var(--wood-d); text-decoration: underline; }
+
+/* Committee votes */
+.onchain-panel .committee { display: grid; gap: 4px; border-top: 2px solid #d8ccb0; padding-top: 8px; }
+.onchain-panel .committee-title { margin: 0; font-size: 13px; color: var(--wood-d); }
+.onchain-panel .committee ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 13px; }
+.onchain-panel .committee li.waiting { color: #9a8a6a; }
+.onchain-panel .committee li.matchesOperator { color: #2f6a3a; }
+.onchain-panel .committee li.differsFromOperator { color: var(--ver-d); }
+
+/* Round / bet tx / challenge tx links */
+.onchain-panel .round-info { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; border-top: 2px solid #d8ccb0; padding-top: 8px; }
+.onchain-panel .round-info dt { color: var(--wood-d); }
+.onchain-panel .round-info dd { margin: 0; }
+
+/* npm run replay: an ink strip with gold text (Sakura .cmd) */
+.onchain-panel .replay-command .hint { color: var(--wood-d); }
+.onchain-panel .replay-command .copy-value { background: var(--ink); padding: 6px 8px 6px 12px; }
+.onchain-panel .replay-command .copy-value .value { background: none; padding: 0; font: 18px var(--font-v); color: var(--gold); }
+.onchain-panel .replay-command .copy-value button.link { color: var(--washi); }
+
+/* The seal at the foot: faint until the round paid on the board's result */
+.onchain-panel .hanko {
+  align-self: center;
+  width: 54px;
+  height: 54px;
+  border: 4px solid var(--ver);
+  color: var(--ver);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  transform: rotate(-8deg);
+  opacity: 0.25;
+}
+.onchain-panel .hanko.on { opacity: 1; }
+.onchain-panel .hanko.bad { opacity: 1; border-color: #7a1a10; color: #7a1a10; }

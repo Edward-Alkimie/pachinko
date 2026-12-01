@@ -142,7 +142,7 @@
 .col.right { grid-area: right; }
 .col.wide { grid-area: wide; }
 .col-stack { display: flex; flex-direction: column; gap: 16px; }
-.col :is(.onchain-panel, .verify-panel.off, .result-panel, .seed-input) {
+.col :is(.verify-panel.off, .seed-input) {
   background: var(--ink-card);
   border: 3px solid var(--gold-d);
   border-radius: 0;
@@ -201,28 +201,38 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.start { background: #b8892b; border-color: #b8892b; color: #0b0f17; font-weight: 600; font-size: 1.1rem; }
 button.start:hover:not(:disabled) { background: #d09d36; }
 
-/* Result panel */
-.result-panel { background: #18202e; border-radius: 8px; padding: 16px; }
-.result-panel h2 { margin: 0 0 6px; font-size: 1rem; }
-.result-panel .claim-summary { margin: 0 0 10px; font-size: 0.85rem; }
-.result-panel .claim-summary.match { color: #98c379; }
-.result-panel .claim-summary.mismatch { color: #e06c75; font-weight: 600; }
-.result-panel .status { margin: 0 0 8px; color: #e5c07b; }
-.result-panel .landed { margin: 0 0 12px; }
-.tally { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; }
+/* Result panel: the board's result on washi paper, under the 検証 scroll (Sakura theme) */
+.result-panel {
+  background: var(--washi);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 6px #e8dcbc, 6px 6px 0 0 #0e0a14;
+  padding: 16px 22px;
+  font: 14px var(--font-j);
+}
+.result-panel h2 { margin: 0 0 6px; font-size: 20px; font-weight: 400; color: var(--ver-d); }
+.result-panel .claim-summary { margin: 0 0 10px; font-size: 13px; }
+.result-panel .claim-summary.match { color: #2f6a3a; }
+.result-panel .claim-summary.mismatch { color: var(--ver-d); }
+.result-panel .status { margin: 0 0 6px; color: var(--wood-d); }
+.result-panel .landed { margin: 0 0 10px; }
+.result-panel .landed strong { font: 22px var(--font-v); font-weight: 400; }
+.tally { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
 .tally li { display: grid; grid-template-columns: 1.5em 1fr 2.5em; align-items: center; gap: 8px; }
-.tally .pocket-id { color: #e5c07b; font-weight: 600; text-align: center; }
-.tally .bar { height: 10px; background: #5e81ac; border-radius: 4px; min-width: 2px; transition: width 120ms linear; }
-.tally .count { text-align: right; font-variant-numeric: tabular-nums; }
+.tally .pocket-id { font: 20px var(--font-v); color: var(--ver-d); text-align: center; }
+.tally .bar { height: 12px; background: var(--wood); border: 2px solid var(--ink); box-sizing: border-box; min-width: 2px; transition: width 120ms linear; }
+.tally .count { font: 20px var(--font-v); text-align: right; }
 .tally.with-operator li { grid-template-columns: 1.5em 1fr 3.5em 4.5em; }
-.tally .head { color: #8a94a6; font-size: 0.75rem; }
-.tally .never .label { color: #8a94a6; font-size: 0.8rem; }
-.tally .never .pocket-id { color: #8a94a6; }
-.tally .operator { color: #8a94a6; }
-.tally .differs .operator { color: #e06c75; font-weight: 600; }
-.round-info { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 0.85rem; }
-.round-info dt { color: #8a94a6; }
+.tally .head { font: 12px var(--font-j); color: var(--wood-d); }
+.tally .head .count { font: 12px var(--font-j); }
+.tally .never .label { color: var(--wood-d); font-size: 12px; }
+.tally .never .pocket-id { color: var(--wood-d); }
+.tally .operator { color: var(--wood-d); }
+.tally .differs .operator { color: var(--ver-d); }
+.round-info { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.round-info dt { color: var(--wood-d); }
 .round-info dd { margin: 0; }
+.result-panel a, .result-panel .copy-value button.link { color: var(--ver-d); }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
 
 /* Replay form */

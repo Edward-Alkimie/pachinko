@@ -11,7 +11,7 @@
  * is final (with the deciding vote); the verdict and the wallet's net show once the round is final. If the operator misses the round's submit
  * deadline, the player can take the bet back. Off unless a deployment is configured.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { TESTNET_EXPLORER_OBJECT, TESTNET_EXPLORER_TX } from '@pachinko/chain'
 import {
   BET_MIST,
@@ -80,9 +80,46 @@ function clockTime(ms: number): string {
 
 export function OnchainPanel({ round }: Props) {
   if (!round) {
-    return <section className="onchain-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
+    return (
+      <Scroll seal="off" off>
+        <p className="hint">{!ONCHAIN.enabled && ONCHAIN.reason}</p>
+      </Scroll>
+    )
   }
   return <ConnectedPanel round={round} />
+}
+
+type Seal = 'on' | 'bad' | 'off'
+const SEAL_LABEL: Record<Seal, string> = {
+  on: 'Seal: paid on the board result',
+  bad: "Seal: the operator's result does not match the board",
+  off: 'Seal: round not settled yet',
+}
+
+/** The round's seal: 印 once it paid out on the board's result, 否 when the operator's result is wrong. */
+function sealFor(check: SettledCheck, final: boolean): Seal {
+  if (check === 'mismatch' || check === 'unchallenged') return 'bad'
+  if (final && (check === 'paid' || check === 'overturned' || check === 'upheld')) return 'on'
+  return 'off'
+}
+
+/** Sakura's 検証 "this round" scroll: wooden rods, washi paper, a hanko seal at the foot. */
+function Scroll({ seal, off = false, children }: { seal: Seal; off?: boolean; children: ReactNode }) {
+  return (
+    <section className={off ? 'onchain-panel scroll off' : 'onchain-panel scroll'} aria-label="On-chain play">
+      <span className="rod" aria-hidden="true" />
+      <div className="paper">
+        <h2>
+          <span lang="ja">検証</span> <small>this round</small>
+        </h2>
+        {children}
+        <div className={`hanko ${seal}`} role="img" aria-label={SEAL_LABEL[seal]}>
+          {seal === 'bad' ? '否' : '印'}
+        </div>
+      </div>
+      <span className="rod bottom" aria-hidden="true" />
+    </section>
+  )
 }
 
 function ConnectedPanel({ round }: { readonly round: PlayRound }) {
@@ -107,7 +144,7 @@ function ConnectedPanel({ round }: { readonly round: PlayRound }) {
   const refundable = stage === 'waitingResult' && canRefund(state, Date.now())
 
   return (
-    <section className="onchain-panel" aria-label="On-chain play">
+    <Scroll seal={sealFor(shownCheck, stage === 'final')}>
       <p className="deployment">Sui testnet · deployment {name}</p>
       <RoundSteps stage={stage} challenged={state.dispute !== null || state.resolution !== null} />
       <p className="status" aria-live="polite">
@@ -236,6 +273,6 @@ function ConnectedPanel({ round }: { readonly round: PlayRound }) {
           )}
         </dl>
       )}
-    </section>
+    </Scroll>
   )
 }
