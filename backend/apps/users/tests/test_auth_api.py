@@ -18,7 +18,7 @@ class AuthApiTests(APITestCase):
         response = self.register()
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data, {"id": response.data["id"], "username": "kevin"})
+        self.assertEqual(response.data, {"id": response.data["id"], "username": "kevin", "wallet": None})
         user = get_user_model().objects.get(username="kevin")
         self.assertNotEqual(user.password, PASSWORD)
         self.assertTrue(user.check_password(PASSWORD))

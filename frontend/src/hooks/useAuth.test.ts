@@ -11,10 +11,19 @@ import { useAuth } from './useAuth'
 
 vi.mock('../services/auth', async (importOriginal) => {
   const real = await importOriginal<typeof auth>()
-  return { ...real, fetchMe: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() }
+  return {
+    ...real,
+    fetchMe: vi.fn(),
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn(),
+    walletChallenge: vi.fn(),
+    linkWallet: vi.fn(),
+    unlinkWallet: vi.fn(),
+  }
 })
 
-const KEVIN = { id: 1, username: 'kevin' }
+const KEVIN = { id: 1, username: 'kevin', wallet: null as string | null }
 
 beforeEach(() => {
   vi.mocked(auth.fetchMe).mockResolvedValue(null)
@@ -104,5 +113,52 @@ describe('useAuth', () => {
     await waitFor(() => expect(result.current.state.status).toBe('anonymous'))
     await act(() => result.current.login('kevin', 'pw'))
     expect(result.current.state.error).toBe('Something went wrong. Please try again.')
+  })
+
+  describe('wallet link', () => {
+    const ADDR = `0x${'ab'.repeat(32)}`
+
+    it('asks for the message, has the wallet sign it, links, and shows the linked wallet', async () => {
+      vi.mocked(auth.fetchMe).mockResolvedValueOnce({ ...KEVIN, wallet: null })
+      const { result } = renderHook(() => useAuth())
+      await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+      vi.mocked(auth.walletChallenge).mockResolvedValue('sign me')
+      vi.mocked(auth.linkWallet).mockResolvedValue(ADDR)
+      vi.mocked(auth.fetchMe).mockResolvedValueOnce({ ...KEVIN, wallet: ADDR })
+      const sign = vi.fn(async () => 'c2ln')
+
+      await act(() => result.current.linkWallet(ADDR, sign))
+
+      expect(sign).toHaveBeenCalledWith('sign me')
+      expect(auth.linkWallet).toHaveBeenCalledWith(ADDR, 'c2ln')
+      expect(result.current.state.user?.wallet).toBe(ADDR)
+      expect(result.current.state.error).toBeNull()
+    })
+
+    it('stays signed in and shows why when the wallet refuses to sign', async () => {
+      vi.mocked(auth.fetchMe).mockResolvedValueOnce({ ...KEVIN, wallet: null })
+      const { result } = renderHook(() => useAuth())
+      await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+      vi.mocked(auth.walletChallenge).mockResolvedValue('sign me')
+
+      await act(() => result.current.linkWallet(ADDR, async () => Promise.reject(new Error('User rejected'))))
+
+      expect(auth.linkWallet).not.toHaveBeenCalled()
+      expect(result.current.state.status).toBe('authenticated')
+      expect(result.current.state.error).toMatch(/rejected/)
+    })
+
+    it('unlinks', async () => {
+      vi.mocked(auth.fetchMe).mockResolvedValueOnce({ ...KEVIN, wallet: ADDR })
+      const { result } = renderHook(() => useAuth())
+      await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+      vi.mocked(auth.unlinkWallet).mockResolvedValue(undefined)
+      vi.mocked(auth.fetchMe).mockResolvedValueOnce({ ...KEVIN, wallet: null })
+
+      await act(() => result.current.unlinkWallet())
+
+      expect(auth.unlinkWallet).toHaveBeenCalled()
+      expect(result.current.state.user?.wallet).toBeNull()
+    })
   })
 })

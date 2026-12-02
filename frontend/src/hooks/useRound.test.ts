@@ -81,6 +81,68 @@ describe('useRound', () => {
     unmount()
   }, 60_000)
 
+  describe('replay controls', () => {
+    /** Starts the golden round and pauses it as soon as it plays, so ticks only move when a test says so. */
+    async function pausedRound() {
+      const hook = renderHook(() => useRound(DEFAULT_CONFIG))
+      let resolved: RoundResult | null | 'pending' = 'pending'
+      act(() => {
+        void hook.result.current.start(GOLDEN_SEED, 1n).then((r) => (resolved = r))
+      })
+      await waitFor(() => expect(hook.result.current.state.status).toBe('playing'), { timeout: 30_000, interval: 5 })
+      act(() => hook.result.current.controls.pause())
+      return { ...hook, resolved: () => resolved }
+    }
+
+    it('pauses: the tick stands still until resumed', async () => {
+      const { result, unmount } = await pausedRound()
+      const tick = result.current.state.tick
+      expect(result.current.state.paused).toBe(true)
+      await new Promise((r) => setTimeout(r, 50))
+      expect(result.current.state.tick).toBe(tick)
+      act(() => result.current.controls.resume())
+      await waitFor(() => expect(result.current.state.tick).toBeGreaterThan(tick))
+      unmount()
+    }, 60_000)
+
+    it('seeks straight to any tick, and plays on from there at the chosen speed', async () => {
+      const { result, unmount } = await pausedRound()
+      act(() => result.current.controls.seek(600))
+      expect(result.current.state.tick).toBe(600)
+      act(() => result.current.controls.setSpeed(4))
+      expect(result.current.state.speed).toBe(4)
+      act(() => result.current.controls.resume())
+      // One fake frame = 1 s = 120 ticks, ×4 = 480 ticks per frame (frames may run ahead of the check).
+      await waitFor(() => expect(result.current.state.tick).toBeGreaterThan(600))
+      const { tick, result: round } = result.current.state
+      if (tick < round!.endTick) expect((tick - 600) % 480).toBe(0)
+      unmount()
+    }, 60_000)
+
+    it('seeking to the end finishes the round with the same result hash', async () => {
+      const { result, resolved, unmount } = await pausedRound()
+      const end = result.current.state.result!.endTick
+      act(() => result.current.controls.seek(end + 500))
+      expect(result.current.state.tick).toBe(end)
+      expect(result.current.state.status).toBe('done')
+      await waitFor(() => expect(resolved()).not.toBe('pending'))
+      expect((resolved() as RoundResult).resultHash).toBe(GOLDEN_HASH)
+      unmount()
+    }, 60_000)
+
+    it('restarts from tick 0 and plays again, also after the end', async () => {
+      const { result, unmount } = await pausedRound()
+      act(() => result.current.controls.seek(result.current.state.result!.endTick))
+      expect(result.current.state.status).toBe('done')
+      act(() => result.current.controls.restart())
+      expect(result.current.state.tick).toBe(0)
+      expect(result.current.state.status).toBe('playing')
+      expect(result.current.state.paused).toBe(false)
+      await waitFor(() => expect(result.current.state.tick).toBeGreaterThan(0))
+      unmount()
+    }, 60_000)
+  })
+
   it('shows an error instead of crashing on a bad seed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { result } = renderHook(() => useRound(DEFAULT_CONFIG))

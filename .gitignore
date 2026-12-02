@@ -27,3 +27,6 @@ htmlcov/
 
 # Move build output
 contracts/**/build/
+
+# Sakura prototype (reference only, has its own .git; art is in frontend/public/art)
+sakura-pachinko/

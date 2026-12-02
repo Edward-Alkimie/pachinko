@@ -3,7 +3,7 @@
  * Page-level test: replay a seed from the Verify view, let the (fast-forwarded) round play out,
  * and check the board is drawn and the results appear.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -42,6 +42,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // Tabs write the route into the address bar; start every test on the Play view.
+  window.history.replaceState(null, '', window.location.pathname)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -60,21 +62,78 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeTruthy()
   })
 
+  it('shows the Sakura cabinet: title topper and win display', () => {
+    stubCanvas()
+    render(<App />)
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(title.textContent).toContain('PROJECT PACHINKO')
+    expect(title.textContent).toContain('桜')
+    expect(screen.getByText('勝 WIN')).toBeTruthy()
+  })
+
+  it('switches views with the three tabs and keeps the hash routes', () => {
+    stubCanvas()
+    render(<App />)
+    const play = screen.getByRole('button', { name: '遊ぶ PLAY' })
+    const verify = screen.getByRole('button', { name: '検証 VERIFY' })
+    const activity = screen.getByRole('button', { name: '活動 ACTIVITY' })
+    expect(play.getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(verify)
+    expect(verify.getAttribute('aria-pressed')).toBe('true')
+    expect(window.location.hash).toBe('#verify')
+
+    fireEvent.click(activity)
+    expect(activity.getAttribute('aria-pressed')).toBe('true')
+    expect(window.location.hash).toBe('#activity')
+
+    fireEvent.click(play)
+    expect(play.getAttribute('aria-pressed')).toBe('true')
+    expect(window.location.hash).toBe('')
+  })
+
+  it('has the launch handle and a full ball tray on the Play view (disabled without a wallet)', () => {
+    stubCanvas()
+    render(<App />)
+    const handle = screen.getByRole('button', { name: /打つ/ }) as HTMLButtonElement
+    expect(handle.disabled).toBe(true)
+    expect(screen.getByText('100/100')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '検証 VERIFY' }))
+    expect(screen.queryByRole('button', { name: /打つ/ })).toBeNull()
+    // Verify has the replay bar in the tray instead, off until a round is on the board.
+    expect((screen.getByLabelText('Replay position') as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it("shows this round's progress as the 検証 scroll in the right column, like the Sakura cabinet", () => {
+    stubCanvas()
+    render(<App />)
+    const round = document.querySelector('.onchain-panel') as HTMLElement
+    expect(round.closest('.col.right')).not.toBeNull()
+    expect(round.closest('.col.left')).toBeNull()
+    expect(screen.getByRole('heading', { name: /this round/ }).textContent).toContain('検証')
+  })
+
+  it('opens the view named in the address bar', () => {
+    stubCanvas()
+    window.history.replaceState(null, '', '#activity')
+    render(<App />)
+    expect(screen.getByRole('button', { name: '活動 ACTIVITY' }).getAttribute('aria-pressed')).toBe('true')
+    window.history.replaceState(null, '', window.location.pathname)
+  })
+
   it('replays the SPEC golden seed to the golden hash (Verify view, Replay form)', async () => {
     stubCanvas()
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    fireEvent.click(screen.getByRole('button', { name: '検証 VERIFY' }))
     const seed = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
     fireEvent.change(screen.getByLabelText('Seed'), { target: { value: seed } })
     fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
-    await waitFor(() => expect(screen.getByText('All balls are down.')).toBeTruthy(), {
-      timeout: 30_000,
-    })
-    expect(document.querySelector('.landed')?.textContent).toBe('Landed 100 / 100')
-    const values = document.querySelectorAll('.round-info .value')
-    expect(values[0].getAttribute('title')).toBe(seed)
-    // docs/SPEC.md §3 golden fixture
-    expect(values[1].getAttribute('title')).toBe('06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151')
+    // docs/SPEC.md §3 golden fixture: the Verify scroll shows the board's hash once the balls land.
+    const golden = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+    expect(await screen.findByTitle(golden, undefined, { timeout: 30_000 })).toBeTruthy()
+    expect(screen.getByTitle(seed)).toBeTruthy()
+    // A pasted seed proves only check 2 (replayed in your browser).
+    expect(within(screen.getByRole('list', { name: 'Checks' })).getAllByText('✓')).toHaveLength(1)
   }, 60_000)
 })

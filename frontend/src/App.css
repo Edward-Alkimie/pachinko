@@ -1,41 +1,197 @@
-/* Page layout: board on the left, controls on the right; stacked on phones. */
-.app {
+/*
+ * Sakura cabinet layout (tokens in index.css, prototype in sakura-pachinko/).
+ *
+ * Wide windows ('scaled'): a fixed 1920×1080 stage, scaled as a whole by App (useStageScale),
+ *   columns  left panels | cabinet | result.
+ * Narrow windows ('stacked'): the same blocks in one scrolling column with a 16px gutter.
+ */
+.viewport.scaled {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.viewport.stacked { min-height: 100vh; }
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 600px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  /* The right column starts at the top, level with the lamp (its top-right cell was empty). */
+  grid-template-areas:
+    'title lamp    right'
+    'left  cabinet right';
+  gap: 20px 48px;
+  font-family: var(--font-j);
+  background: #161a33 url(/art/scene.png) center / cover no-repeat;
+  image-rendering: pixelated;
+}
+.viewport.scaled .stage {
+  width: 1920px;
+  height: 1080px;
+  padding: 20px 48px;
+  box-sizing: border-box;
+  transform-origin: center center;
+  background-size: 1920px 1080px;
+}
+.stage[data-view='activity'] {
+  grid-template-areas:
+    'title lamp .'
+    'wide  wide wide';
+}
+.stage [hidden] { display: none !important; }
+
+/* Title, version and tabs (top left) */
+.title { grid-area: title; display: flex; flex-direction: column; gap: 8px; }
+.title .kana { font-size: 30px; color: var(--sakura); text-shadow: 3px 3px 0 #3a2040; }
+.title .ver { margin: 0; font: 20px var(--font-v); color: #c8d0ff; }
+.tabs { display: flex; flex-wrap: wrap; gap: 10px; }
+.stage button.tab {
+  font: 16px var(--font-j);
+  color: var(--washi);
+  background: var(--wood);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  padding: 6px 14px;
+  box-shadow: 0 3px 0 0 var(--ink);
+}
+.stage button.tab:hover:not(:disabled) { background: var(--wood-d); }
+.stage button.tab[aria-pressed='true'] { color: var(--ink); background: var(--gold); }
+
+/* Status lamp (above the cabinet) */
+.lamp {
+  grid-area: lamp;
+  align-self: end;
+  height: var(--lamp-h, 52px);
+  box-sizing: border-box;
+  background: #0e0a14;
+  border: 3px solid var(--gold);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 24px 16px;
+  justify-content: space-around;
+  gap: 12px;
+  font: 24px var(--font-v);
+  color: #ff6a4a;
 }
-.app h1 { margin: 0; font-size: 1.8rem; text-align: center; }
-.app .meta { margin: 4px 0 0; color: #8a94a6; font-size: 0.9rem; text-align: center; }
-.app .views { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
-.app .views button { padding: 6px 18px; }
-.app .views button[aria-pressed='true'] { background: #3a4558; border-color: #88c0d0; }
-.side[hidden], .layout[hidden] { display: none; }
-.replay-any { display: grid; gap: 10px; }
-.replay-any summary { cursor: pointer; color: #8a94a6; }
+.lamp-mid { font: 18px var(--font-j); color: var(--gold); }
+.lamp-ok { color: #5fdf7a; }
 
-.layout {
+/* Cabinet: red topper with the title and win display, red body with lanterns around the board */
+.cabinet { grid-area: cabinet; display: flex; flex-direction: column; min-height: 0; }
+.topper {
+  height: 82px;
+  flex: 0 0 auto;
+  background: var(--ver);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 4px var(--gold);
   display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  justify-content: center;
-  align-items: flex-start;
-  width: 100%;
-  max-width: 980px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px;
 }
-.side { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 380px; }
+.topper h1 { margin: 0; display: flex; align-items: baseline; gap: 12px; font-weight: 400; font-size: inherit; }
+.sakura { font-size: 44px; color: var(--gold); text-shadow: 3px 3px 0 var(--ver-d); }
+.pp { font-size: 22px; color: var(--washi); letter-spacing: 2px; }
+.win { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 6px; text-align: right; }
+.win .lbl { grid-column: 1 / -1; font-size: 13px; color: #ffd9c8; }
+.win .num { font: 34px var(--font-v); color: var(--gold-l); line-height: 0.9; }
+.win .unit { font: 18px var(--font-v); color: #ffd9c8; }
 
-.board { margin: 0; display: grid; gap: 8px; max-width: 100%; }
-.board figcaption { max-width: 560px; color: #8a94a6; font-size: 0.8rem; line-height: 1.4; }
-.board figcaption strong { color: #e6e9ef; font-weight: 600; }
+.cabinet-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: -4px;
+  padding: 16px 40px;
+  background: var(--ver);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 6px var(--ver-d);
+  display: flex;
+  justify-content: center;
+}
+.lantern {
+  position: absolute;
+  top: 60px;
+  bottom: 120px;
+  width: 18px;
+  background: repeating-linear-gradient(180deg, #ffcf8a 0 56px, transparent 56px 150px);
+}
+.lantern.l { left: 11px; }
+.lantern.r { right: 11px; }
+
+.board { margin: 0; display: grid; gap: 8px; align-content: start; max-width: 100%; min-height: 0; }
+.board figcaption { color: #ffd9c8; font-size: 12px; line-height: 1.4; max-width: 520px; }
+.board figcaption strong { color: var(--gold-l); font-weight: 400; }
+/* Under the cabinet: ball tray + 打つ handle (Play view only) */
+.controls { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+/* The scaled stage has no room for the board caption under the cabinet (the stacked page keeps it). */
+.viewport.scaled .board figcaption { display: none; }
+.viewport.scaled .cabinet-body { padding: 12px 40px; }
+
 .pachinko-canvas {
   display: block;
   max-width: 100%;
   height: auto !important;
-  border-radius: 10px;
-  box-shadow: 0 0 0 3px #7d5a12, 0 10px 30px rgba(0, 0, 0, 0.55);
+  outline: 4px solid var(--gold);
+  outline-offset: 2px;
 }
+
+/* Side columns hold the existing panels as dark ink cards (each panel gets Sakura paper in later steps) */
+.col { min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+/*
+ * Side columns scroll inside the stage when their content is taller (wheel, trackpad, keyboard), but
+ * show no scrollbar: a grey browser slider doesn't belong in the cabinet. The 16px side padding leaves
+ * room for the scrolls' wooden rods, which stick out 14px, so nothing overflows sideways.
+ */
+/*
+ * Line the right column's top up with the lamp's top: the top row has a fixed height (the title block
+ * fits in it) and the lamp sits at its bottom, so the column starts `top row − lamp` down. The extra
+ * 8px is the scrolls' own margin above their top rod.
+ */
+.viewport.scaled .stage { --top-row: 124px; --lamp-h: 52px; grid-template-rows: var(--top-row) minmax(0, 1fr); }
+.viewport.scaled .col.right { margin-top: calc(var(--top-row) - var(--lamp-h) - 8px); }
+
+.viewport.scaled .col {
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 16px 8px;
+  scrollbar-width: none;
+}
+.viewport.scaled .col::-webkit-scrollbar { display: none; }
+.col.left { grid-area: left; }
+.col.right { grid-area: right; }
+.col.wide { grid-area: wide; }
+.col-stack { display: flex; flex-direction: column; gap: 16px; }
+.col :is(.verify-panel.off, .seed-input) {
+  background: var(--ink-card);
+  border: 3px solid var(--gold-d);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 0 #0e0a14;
+}
+.replay-any { display: grid; gap: 10px; }
+.replay-any summary { cursor: pointer; color: var(--washi); font-size: 14px; }
+
+/* Narrow windows: one column, 16px gutter, no horizontal scroll */
+.viewport.stacked .stage {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'title' 'lamp' 'cabinet' 'left' 'right';
+  gap: 16px;
+  padding: 16px;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+.viewport.stacked .stage[data-view='activity'] { grid-template-areas: 'title' 'lamp' 'wide'; }
+.viewport.stacked .topper { height: auto; padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+.viewport.stacked .sakura { font-size: 32px; }
+.viewport.stacked .pp { font-size: 16px; }
+.viewport.stacked .cabinet-body { padding: 12px 28px; }
+.viewport.stacked .lantern.l { left: 5px; }
+.viewport.stacked .lantern.r { right: 5px; }
+.viewport.stacked .controls { flex-wrap: wrap; }
+.viewport.stacked .tray { flex-basis: 220px; }
+.viewport.stacked .lamp { font-size: 20px; }
+.viewport.stacked .lamp-mid { font-size: 14px; }
 
 /* Board + its sound switch; the switch sits on the cabinet's bottom-right corner. */
 .machine { position: relative; width: fit-content; max-width: 100%; }
@@ -66,28 +222,38 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.start { background: #b8892b; border-color: #b8892b; color: #0b0f17; font-weight: 600; font-size: 1.1rem; }
 button.start:hover:not(:disabled) { background: #d09d36; }
 
-/* Result panel */
-.result-panel { background: #18202e; border-radius: 8px; padding: 16px; }
-.result-panel h2 { margin: 0 0 6px; font-size: 1rem; }
-.result-panel .claim-summary { margin: 0 0 10px; font-size: 0.85rem; }
-.result-panel .claim-summary.match { color: #98c379; }
-.result-panel .claim-summary.mismatch { color: #e06c75; font-weight: 600; }
-.result-panel .status { margin: 0 0 8px; color: #e5c07b; }
-.result-panel .landed { margin: 0 0 12px; }
-.tally { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; }
+/* Result panel: the board's result on washi paper, under the 検証 scroll (Sakura theme) */
+.result-panel {
+  background: var(--washi);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 0 0 6px #e8dcbc, 6px 6px 0 0 #0e0a14;
+  padding: 16px 22px;
+  font: 14px var(--font-j);
+}
+.result-panel h2 { margin: 0 0 6px; font-size: 20px; font-weight: 400; color: var(--ver-d); }
+.result-panel .claim-summary { margin: 0 0 10px; font-size: 13px; }
+.result-panel .claim-summary.match { color: #2f6a3a; }
+.result-panel .claim-summary.mismatch { color: var(--ver-d); }
+.result-panel .status { margin: 0 0 6px; color: var(--wood-d); }
+.result-panel .landed { margin: 0 0 10px; }
+.result-panel .landed strong { font: 22px var(--font-v); font-weight: 400; }
+.tally { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
 .tally li { display: grid; grid-template-columns: 1.5em 1fr 2.5em; align-items: center; gap: 8px; }
-.tally .pocket-id { color: #e5c07b; font-weight: 600; text-align: center; }
-.tally .bar { height: 10px; background: #5e81ac; border-radius: 4px; min-width: 2px; transition: width 120ms linear; }
-.tally .count { text-align: right; font-variant-numeric: tabular-nums; }
+.tally .pocket-id { font: 20px var(--font-v); color: var(--ver-d); text-align: center; }
+.tally .bar { height: 12px; background: var(--wood); border: 2px solid var(--ink); box-sizing: border-box; min-width: 2px; transition: width 120ms linear; }
+.tally .count { font: 20px var(--font-v); text-align: right; }
 .tally.with-operator li { grid-template-columns: 1.5em 1fr 3.5em 4.5em; }
-.tally .head { color: #8a94a6; font-size: 0.75rem; }
-.tally .never .label { color: #8a94a6; font-size: 0.8rem; }
-.tally .never .pocket-id { color: #8a94a6; }
-.tally .operator { color: #8a94a6; }
-.tally .differs .operator { color: #e06c75; font-weight: 600; }
-.round-info { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 0.85rem; }
-.round-info dt { color: #8a94a6; }
+.tally .head { font: 12px var(--font-j); color: var(--wood-d); }
+.tally .head .count { font: 12px var(--font-j); }
+.tally .never .label { color: var(--wood-d); font-size: 12px; }
+.tally .never .pocket-id { color: var(--wood-d); }
+.tally .operator { color: var(--wood-d); }
+.tally .differs .operator { color: var(--ver-d); }
+.round-info { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.round-info dt { color: var(--wood-d); }
 .round-info dd { margin: 0; }
+.result-panel a, .result-panel .copy-value button.link { color: var(--ver-d); }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
 
 /* Replay form */
@@ -105,23 +271,3 @@ button.start:hover:not(:disabled) { background: #d09d36; }
 }
 .seed-input button { grid-column: 1 / -1; }
 .seed-input .error { grid-column: 1 / -1; margin: 0; color: #e06c75; font-size: 0.85rem; }
-
-/* Sign-in box (AuthPanel): same card look as the replay form */
-.auth-panel { display: grid; gap: 8px; background: #18202e; border-radius: 8px; padding: 16px; font-size: 0.9rem; }
-.auth-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #8a94a6; }
-.auth-panel input {
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 8px;
-  border-radius: 6px;
-  border: 1px solid #3a4558;
-  background: #0b0f17;
-  color: #e6e9ef;
-  min-width: 0;
-}
-.auth-panel.signed-in { grid-template-columns: 1fr auto; align-items: center; }
-.auth-panel strong { color: #e5c07b; }
-.auth-panel .error, .auth-panel .field-error { margin: 0; color: #e06c75; font-size: 0.85rem; }
-/* Mode toggle: a quiet text button, not a second primary action */
-.auth-panel button.link { background: none; border: none; padding: 0; color: #8a94a6; text-decoration: underline; justify-self: start; }
-.auth-panel button.link:hover:not(:disabled) { background: none; color: #e6e9ef; }

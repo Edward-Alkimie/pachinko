@@ -188,7 +188,7 @@ Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** 
 |---|---|
 | `npm test` | All workspace tests |
 | `npm run dev` | Frontend (code-server: `http://<host>/absproxy/5180/`) |
-| `npm run dev:physics-service` | Physics service on :8100 (`POST /verify`) |
+| `npm run dev:physics-service` | Physics service on :8100 (`POST /verify`, `POST /wallet/verify`: needed to link a wallet to an account) |
 | `npm run replay -- <seed> [roundId]` | Re-run one round, print outcomes + hash |
 | `npm run deploy:testnet` | Publish your contracts + House → `chain/src/deployments/<PACHINKO_DEPLOYMENT>.json` |
 | `npm run operator` | Operator: draws seeds, runs physics, submits, finalizes. Also the fallback arbiter for challenges the committee leaves undecided |

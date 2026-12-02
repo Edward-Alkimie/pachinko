@@ -18,14 +18,19 @@ const ANONYMOUS: AuthState = {
   fieldErrors: {},
 }
 
-function renderPanel(state: Partial<AuthState> = {}) {
+function renderPanel(
+  state: Partial<AuthState> = {},
+  wallet: { connectedWallet?: string | null; onLinkWallet?: () => void } = {},
+) {
   const actions = {
     login: vi.fn().mockResolvedValue(undefined),
     register: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     clearError: vi.fn(),
+    linkWallet: vi.fn().mockResolvedValue(undefined),
+    unlinkWallet: vi.fn().mockResolvedValue(undefined),
   }
-  render(<AuthPanel state={{ ...ANONYMOUS, ...state }} {...actions} />)
+  render(<AuthPanel state={{ ...ANONYMOUS, ...state }} {...actions} {...wallet} />)
   return actions
 }
 
@@ -45,6 +50,13 @@ describe('AuthPanel', () => {
     fill(' kevin ', 'pw')
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
     expect(login).toHaveBeenCalledWith('kevin', 'pw') // username trimmed, password not
+  })
+
+  it('is an ema plaque titled for its mode', () => {
+    renderPanel()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('絵馬 · log in')
+    fireEvent.click(screen.getByRole('button', { name: 'Need an account? Register' }))
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('絵馬 · register')
   })
 
   it('switches to registration mode', () => {
@@ -77,9 +89,38 @@ describe('AuthPanel', () => {
   })
 
   it('shows the signed-in user and logs out', () => {
-    const { logout } = renderPanel({ status: 'authenticated', user: { id: 1, username: 'kevin' } })
+    const { logout } = renderPanel({ status: 'authenticated', user: { id: 1, username: 'kevin', wallet: null } })
     expect(screen.getByText('kevin')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('絵馬 · signed in as kevin')
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
     expect(logout).toHaveBeenCalled()
+  })
+
+  describe('wallet link on the signed-in plaque', () => {
+    const ADDR = `0x87a6${'0'.repeat(56)}a73d`
+    const signedIn = (wallet: string | null) =>
+      ({ status: 'authenticated', user: { id: 1, username: 'kevin', wallet } }) as Partial<AuthState>
+
+    it('shows the linked wallet and unlinks it', () => {
+      const { unlinkWallet } = renderPanel(signedIn(ADDR), { connectedWallet: ADDR, onLinkWallet: vi.fn() })
+      expect(screen.getByText('0x87a6…a73d')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Link connected wallet' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Unlink wallet' }))
+      expect(unlinkWallet).toHaveBeenCalled()
+    })
+
+    it('offers to link the connected wallet, saying the name will show on the ranking', () => {
+      const onLinkWallet = vi.fn()
+      renderPanel(signedIn(null), { connectedWallet: ADDR, onLinkWallet })
+      expect(screen.getByText(/username will show on the 番付/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Link connected wallet' }))
+      expect(onLinkWallet).toHaveBeenCalled()
+    })
+
+    it('asks to connect a wallet first when none is connected', () => {
+      renderPanel(signedIn(null), { connectedWallet: null, onLinkWallet: vi.fn() })
+      expect(screen.queryByRole('button', { name: 'Link connected wallet' })).toBeNull()
+      expect(screen.getByText(/Connect a wallet below/)).toBeTruthy()
+    })
   })
 })

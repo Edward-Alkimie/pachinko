@@ -23,21 +23,35 @@
  *
  * Activity (`#activity`) lists every round on the deployment from the chain (ActivityPanel), full width;
  * the board is hidden there but stays mounted, and each round links to the Verify view.
+ *
+ * Look: the Sakura cabinet (sakura-pachinko/ prototype). A 1920×1080 stage scaled to the window
+ * (useStageScale) with the view's panels on the left, the cabinet (topper with the win display, red
+ * body with lanterns, the board) in the middle and the round result on the right. Narrow windows get
+ * the same blocks stacked in one column.
  */
 import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AuthPanel } from './components/AuthPanel'
+import { Banzuke, BanzukeLive } from './components/Banzuke'
+import { OmikujiCard } from './components/OmikujiCard'
 import { OnchainPanel } from './components/OnchainPanel'
+import { BallTray, LaunchHandle } from './components/PlayControls'
+import { ReplayBar } from './components/ReplayBar'
+import { WalletPanel } from './components/WalletPanel'
+import { YourRoundsLive } from './components/YourRounds'
 import { ResultPanel } from './components/ResultPanel'
 import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
+import { formatSui, liveScore } from './game/effects'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
 import { payTableFor } from './game/payTable'
-import { tallyAt } from './game/playback'
+import { ballsLaunched, tallyAt } from './game/playback'
 import { useAuth } from './hooks/useAuth'
 import { BET_MIST } from './hooks/useOnchainRound'
-import { useRound } from './hooks/useRound'
+import { useRound, type RoundStatus } from './hooks/useRound'
+import { usePlayRound } from './hooks/usePlayRound'
+import { useStageScale } from './hooks/useStageScale'
 import { ONCHAIN } from './onchain/deployment'
 import { getDAppKit } from './onchain/dappKit'
 import { parseRoute, routeHash, type Route } from './onchain/verify'
@@ -48,6 +62,25 @@ const CONFIG = DEFAULT_CONFIG
 const PAY_TABLE = ONCHAIN.enabled ? payTableFor(CONFIG, ONCHAIN.deployment.house.multipliersBps, BET_MIST) : null
 
 const claimKey = (seedHex: string, roundId: bigint) => `${seedHex}:${roundId}`
+
+/** The status lamp above the cabinet. */
+const LAMP: Readonly<Record<RoundStatus, string>> = {
+  idle: '準備 READY',
+  simulating: '計算 SIMULATING',
+  playing: '落下 DROPPING',
+  done: '完了 DONE',
+  error: '故障 ERROR',
+}
+
+const TABS = [
+  { view: 'play', kanji: '遊ぶ', label: 'PLAY' },
+  { view: 'verify', kanji: '検証', label: 'VERIFY' },
+  { view: 'activity', kanji: '活動', label: 'ACTIVITY' },
+] as const
+
+function routeFor(view: Route['view']): Route {
+  return view === 'verify' ? { view, round: null } : { view }
+}
 
 /** Shows `route` in the address bar without adding a history entry. */
 function showRoute(route: Route) {
@@ -72,7 +105,7 @@ function App() {
     const key = claimKey(seedHex, roundId)
     setClaims((c) => (c[key] ? c : { ...c, [key]: outcomes }))
   }, [])
-  const { state, start } = useRound(CONFIG)
+  const { state, start, controls: replay } = useRound(CONFIG)
   const { result, tick, status } = state
   const isBusy = status === 'simulating'
   const playSeed = useCallback((seedHex: string, roundId: bigint) => void start(seedHex, roundId), [start])
@@ -82,91 +115,214 @@ function App() {
     async (seedHex: string, roundId: bigint) => (await start(seedHex, roundId))?.resultHash ?? null,
     [start],
   )
+  // The on-chain round, shared by the 打つ handle, the omikuji wallet card and OnchainPanel.
+  const play = usePlayRound(playReplay, reportClaim)
+  // Links the connected wallet to the signed-in account: the wallet signs Django's one-time message.
+  const { linkWallet } = authActions
+  const linkConnectedWallet = useCallback(() => {
+    if (!play?.account) return
+    const sign = async (message: string) =>
+      (await play.dAppKit.signPersonalMessage({ message: new TextEncoder().encode(message) })).signature
+    void linkWallet(play.account, sign)
+  }, [play, linkWallet])
+  const handleReason = !ONCHAIN.enabled
+    ? ONCHAIN.reason
+    : play && !play.account
+      ? 'Connect a wallet to play.'
+      : null
 
   const claim = state.seedHex && state.roundId !== null ? (claims[claimKey(state.seedHex, state.roundId)] ?? null) : null
   const tally = result
     ? tallyAt(result.outcomes, result.landedAtTick, tick, CONFIG.pockets.length)
     : { perPocket: CONFIG.pockets.map(() => 0), landed: 0 }
+  // The topper's win display: what the landed balls pay so far, from the House's pay table.
+  const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE).winMist : 0n
+  const win = PAY_TABLE && winMist !== null ? formatSui(winMist) : '—'
+  const ballsTotal = CONFIG.timing.ballsPerRound
+  const trayLeft = result ? ballsTotal - ballsLaunched(tick, CONFIG.timing) : ballsTotal
+
+  const layout = useStageScale()
+  const onActivity = route.view === 'activity'
 
   return (
-    <main className="app">
-      <header>
-        <h1>Project Pachinko</h1>
-        <p className="meta">
-          {CONFIG.version} · {CONFIG.timing.ballsPerRound} balls · {CONFIG.pockets.length} pockets
-        </p>
-        <nav className="views" aria-label="View">
-          <button aria-pressed={route.view === 'play'} onClick={() => goTo({ view: 'play' })}>
-            Play
-          </button>
-          <button aria-pressed={route.view === 'verify'} onClick={() => goTo({ view: 'verify', round: null })}>
-            Verify
-          </button>
-          <button aria-pressed={route.view === 'activity'} onClick={() => goTo({ view: 'activity' })}>
-            Activity
-          </button>
-        </nav>
-      </header>
-
-      {route.view === 'activity' &&
-        (verify ? (
-          <ActivityPanel
-            deployment={verify.deployment}
-            client={verify.client}
-            onVerify={(round) => goTo({ view: 'verify', round })}
-          />
-        ) : (
-          <section className="activity-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
-        ))}
-
-      <div className="layout" hidden={route.view === 'activity'}>
-        <figure className="board">
-          <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
-          <figcaption>
-            <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in your
-            browser from the round's seed. On-chain seeds come from Sui randomness, so nobody can pick them, and the
-            operator must report exactly what the board shows.
-          </figcaption>
-        </figure>
-
-        <aside className="side">
-          <div className="side" hidden={route.view !== 'play'}>
-            <AuthPanel state={authState} {...authActions} />
-            <OnchainPanel onSeed={playReplay} onClaim={reportClaim} />
+    <div className={`viewport ${layout.mode === 'stage' ? 'scaled' : 'stacked'}`}>
+      <main
+        className="stage"
+        data-view={route.view}
+        style={layout.mode === 'stage' ? { transform: `scale(${layout.scale})` } : undefined}
+      >
+        <header className="title">
+          <div className="kana" lang="ja">
+            パチンコ 桜
           </div>
-          {route.view === 'verify' &&
-            (verify ? (
-              <VerifyPanel
+          <p className="ver">
+            {CONFIG.version} · {CONFIG.timing.ballsPerRound} balls · {CONFIG.pockets.length} pockets
+          </p>
+          <nav className="tabs" aria-label="View">
+            {TABS.map((tab) => (
+              <button
+                key={tab.view}
+                type="button"
+                className="tab"
+                aria-pressed={route.view === tab.view}
+                onClick={() => goTo(routeFor(tab.view))}
+              >
+                <span lang="ja">{tab.kanji}</span> {tab.label}
+              </button>
+            ))}
+          </nav>
+        </header>
+
+        {/* Only the state is announced; the ball counter changes every frame. */}
+        <div className="lamp">
+          <span>ROUND {state.roundId === null ? '–' : `#${state.roundId}`}</span>
+          <span className="lamp-mid" role="status">
+            {LAMP[status]}
+          </span>
+          <span className="lamp-ok">
+            {tally.landed}/{CONFIG.timing.ballsPerRound}
+          </span>
+        </div>
+
+        {onActivity && (
+          <div className="col wide">
+            {verify ? (
+              <ActivityPanel
                 deployment={verify.deployment}
                 client={verify.client}
-                initialRound={route.round}
-                onRoundChange={(round) => showRoute({ view: 'verify', round })}
-                playOnBoard={playReplay}
-                onClaim={reportClaim}
-                boardBusy={status === 'simulating' || status === 'playing'}
+                onVerify={(round) => goTo({ view: 'verify', round })}
               />
             ) : (
-              <section className="verify-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
-            ))}
-          <ResultPanel
-            config={CONFIG}
-            status={status}
-            tally={tally}
-            seedHex={state.seedHex}
-            roundId={state.roundId}
-            resultHash={status === 'done' ? (result?.resultHash ?? null) : null}
-            operatorOutcomes={status === 'done' ? claim : null}
-            error={state.error}
-          />
-          {route.view === 'verify' && (
-            <details className="replay-any">
-              <summary>Advanced: replay any seed</summary>
-              <SeedInput onReplay={playSeed} disabled={isBusy} />
-            </details>
+              <section className="activity-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
+            )}
+          </div>
+        )}
+
+        <section className="cabinet" aria-label="Pachinko machine" hidden={onActivity}>
+          <div className="topper">
+            <h1>
+              <span className="sakura" lang="ja">
+                桜
+              </span>
+              <span className="pp">PROJECT PACHINKO</span>
+            </h1>
+            <div className="win">
+              <div className="lbl">勝 WIN</div>
+              <div className="num">{win}</div>
+              <div className="unit">SUI</div>
+            </div>
+          </div>
+          <div className="cabinet-body">
+            <span className="lantern l" aria-hidden="true" />
+            <span className="lantern r" aria-hidden="true" />
+            <figure className="board">
+              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
+              <figcaption>
+                <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in
+                your browser from the round's seed. Seeds come from Sui randomness; the operator must report exactly
+                what the board shows.
+              </figcaption>
+            </figure>
+          </div>
+          <div className="controls" hidden={route.view !== 'play'}>
+            <BallTray left={trayLeft} total={ballsTotal} />
+            <LaunchHandle
+              onPlay={() => void play?.play()}
+              betLabel={`${Number(BET_MIST) / 1e9} SUI`}
+              disabled={!play || !play.account || play.busy}
+              busy={play?.busy ?? false}
+              keyboard={route.view === 'play'}
+              reason={handleReason}
+            />
+          </div>
+          <div className="controls" hidden={route.view !== 'verify'}>
+            <ReplayBar
+              controls={replay}
+              tick={tick}
+              endTick={result?.endTick ?? null}
+              tickHz={CONFIG.timing.tickHz}
+              paused={state.paused}
+              speed={state.speed}
+            />
+          </div>
+        </section>
+
+        <aside className="col left" hidden={onActivity}>
+          <div className="col-stack" hidden={route.view !== 'play'}>
+            <AuthPanel
+              state={authState}
+              {...authActions}
+              connectedWallet={play?.account ?? null}
+              onLinkWallet={play ? linkConnectedWallet : undefined}
+            />
+            {route.view === 'play' &&
+              (verify && authState.status === 'authenticated' ? (
+                <BanzukeLive
+                  client={verify.client}
+                  packageId={verify.deployment.packageId}
+                  me={play?.account ?? null}
+                  signedIn
+                  linksVersion={authState.user?.wallet ?? ''}
+                />
+              ) : (
+                <Banzuke signedIn={authState.status === 'authenticated'} ranking={null} by="net" onBy={() => {}} error={null} />
+              ))}
+            <OmikujiCard
+              wallet={play ? <WalletPanel dAppKit={play.dAppKit} /> : null}
+              betMist={BET_MIST}
+              settlement={play?.settlement ?? null}
+            />
+          </div>
+          {route.view === 'verify' && verify && (
+            <YourRoundsLive
+              client={verify.client}
+              packageId={verify.deployment.packageId}
+              account={play?.account ?? null}
+              current={route.round}
+              onSelect={(round) => goTo({ view: 'verify', round })}
+            />
           )}
         </aside>
-      </div>
-    </main>
+
+        <aside className="col right" hidden={onActivity}>
+          {route.view === 'verify' && verify ? (
+            <VerifyPanel
+              deployment={verify.deployment}
+              client={verify.client}
+              initialRound={route.round}
+              onRoundChange={(round) => showRoute({ view: 'verify', round })}
+              playOnBoard={playReplay}
+              onClaim={reportClaim}
+              boardBusy={status === 'simulating' || status === 'playing'}
+              board={{ seedHex: state.seedHex, roundId: state.roundId, perPocket: tally.perPocket }}
+            />
+          ) : (
+            <>
+              {route.view === 'verify' && (
+                <section className="verify-panel off">{!ONCHAIN.enabled && ONCHAIN.reason}</section>
+              )}
+              {route.view === 'play' && <OnchainPanel round={play} />}
+              <ResultPanel
+                config={CONFIG}
+                status={status}
+                tally={tally}
+                seedHex={state.seedHex}
+                roundId={state.roundId}
+                resultHash={status === 'done' ? (result?.resultHash ?? null) : null}
+                operatorOutcomes={status === 'done' ? claim : null}
+                error={state.error}
+              />
+              {route.view === 'verify' && (
+                <details className="replay-any">
+                  <summary>Advanced: replay any seed</summary>
+                  <SeedInput onReplay={playSeed} disabled={isBusy} />
+                </details>
+              )}
+            </>
+          )}
+        </aside>
+      </main>
+    </div>
   )
 }
 

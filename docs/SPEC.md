@@ -56,12 +56,40 @@ Base path `/api/auth/`. Session-cookie auth. JSON in and out.
   not like the username). Never returned.
 - Rate limit on register + login: `AUTH_THROTTLE_RATE` (default `10/min`) per client IP.
 - Other apps (rounds, verification) use the same session: `request.user` is the account.
+- Every user reply (`register`, `login`, `me`) is `{id, username, wallet}`; `wallet` is the linked Sui
+  address or `null`.
+
+**Wallet link** (`docs/plans/leaderboard.md`): an account links one Sui wallet by signing a one-time
+message; a wallet belongs to one account.
+
+| Method + path | Body | Success | Errors |
+|---|---|---|---|
+| `POST wallet/challenge` | `{address}` | 200 `{message}` | 400 not a Sui address, 403 signed out, 429 |
+| `POST wallet/link` | `{address, signature}` | 200 `{address}` | 400 `{detail}` (no / expired / other-address challenge, bad signature), 403, 409 linked to another account, 503 physics-service unavailable, 429 |
+| `DELETE wallet` | — | 204 (also when nothing was linked) | 403 |
+| `GET /api/wallets` (public) | — | 200 `[{username, address}]` | — |
+
+- Addresses are normalized to `0x` + 64 lowercase hex.
+- The message, signed as a Sui *personal message* (no gas, nothing on-chain):
+  ```
+  Project Pachinko: link this wallet to account "<username>".
+  Wallet: <address>
+  Nonce: <32 hex>
+  Issued: <YYYY-MM-DDTHH:MM:SSZ>
+  ```
+- The challenge is kept in the session for 5 minutes and is used once (a failed link uses it up).
+- Django sends the signature to physics-service `POST /wallet/verify` (§6); re-linking replaces the old wallet.
 
 ## 6. Physics check API (`physics-service`, v0)
 Node service on `PHYSICS_SERVICE_PORT` (default 8100). Called by Django `apps/results`;
 Kiana's verifier can call it or reuse the same comparison.
 
 `GET /health` → 200 `{ status: "ok", configVersion }` (the physics version this service runs).
+
+`POST /wallet/verify` `{message, signature, address}` → 200 `{valid: true}` or `{valid: false, reason}`
+(does `signature`, a base64 Sui signature, sign `message` as a personal message from `address`?); 400 on
+a malformed body. Uses `@mysten/sui` `verifyPersonalMessageSignature` with a testnet client, so zkLogin
+wallets verify too. Called by Django's wallet link (§5).
 
 `POST /verify` — request:
 ```json

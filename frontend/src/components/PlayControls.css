@@ -1,0 +1,58 @@
+/* Sakura tray + launch handle (from sakura-pachinko/src/style.css: .tray, .handle) */
+.tray {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 82px;
+  box-sizing: border-box;
+  background: var(--washi);
+  border: 4px solid var(--ink);
+  box-shadow: inset 0 -8px 0 0 #d8ccb0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
+  color: var(--ink);
+}
+.tray-ball {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  background: #d8dde8;
+  border: 3px solid var(--ink);
+  box-shadow: inset -4px -4px 0 0 #9aa2b8;
+}
+.tray-ball.empty { background: transparent; box-shadow: none; border-style: dashed; border-color: #b8ab8c; }
+.tray-count { margin-left: auto; text-align: right; }
+.tray-count .lbl { font-size: 13px; color: var(--wood-d); }
+.tray-count .num { font: 32px var(--font-v); color: var(--ink); line-height: 0.9; }
+
+.launch { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 12px; }
+.stage button.handle {
+  width: 100px;
+  height: 100px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ver);
+  border: 4px solid var(--ink);
+  box-shadow: inset -10px -10px 0 0 var(--ver-d), inset 8px 8px 0 0 #ff7a5a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.08s;
+  font-family: var(--font-j);
+}
+.stage button.handle:hover:not(:disabled) { background: #e85a3e; }
+.stage button.handle:active:not(:disabled),
+.stage button.handle[aria-busy='true'] { transform: rotate(-35deg); }
+.stage button.handle:disabled { opacity: 1; filter: saturate(0.45) brightness(0.85); }
+.stage button.handle:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 3px; }
+.uchi { font-size: 22px; color: var(--gold-l); }
+.bet { font: 18px var(--font-v); color: var(--washi); line-height: 1; }
+.handle-hint { margin: 0; max-width: 150px; font-size: 14px; line-height: 1.3; color: var(--washi); }
+.handle-hint.off { color: #ffd9c8; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage button.handle { transition: none; }
+}

@@ -1,23 +1,114 @@
-.verify-panel { display: grid; gap: 10px; background: #18202e; border-radius: 8px; padding: 16px; font-size: 0.9rem; }
-.verify-panel form { display: flex; gap: 8px; align-items: end; }
-.verify-panel label { display: grid; gap: 4px; flex: 1; color: #8a94a6; }
-.verify-panel input { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #3a4558; background: #0b0f17; color: #e6e9ef; }
-.verify-panel .hint { margin: 0; color: #8a94a6; }
-.verify-panel .error { margin: 0; color: #e06c75; }
-.verify-panel .report { display: grid; gap: 10px; }
-.verify-panel .verdict { margin: 0; font-weight: 600; }
-.verify-panel .verdict.verified, .verify-panel .verdict.caught, .verify-panel .verdict.upheld { color: #98c379; }
-.verify-panel .verdict.paidMismatch, .verify-panel .verdict.unchallenged { color: #e06c75; }
-.verify-panel .verdict.refunded, .verify-panel .verdict.inProgress { color: #e5c07b; }
-.verify-panel dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
-.verify-panel dt { color: #8a94a6; }
-.verify-panel dd { margin: 0; overflow-wrap: anywhere; }
-.verify-panel .mono { font-family: ui-monospace, monospace; }
-.verify-panel .match { color: #98c379; }
-.verify-panel .mismatch { color: #e06c75; }
-.verify-panel a { color: #88c0d0; }
-.verify-panel .committee { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-.verify-panel .committee .matchesOperator { color: #98c379; }
-.verify-panel .committee .differsFromOperator { color: #e06c75; }
-.verify-panel .committee .waiting { color: #8a94a6; }
+/* 検証 Verify scroll (from sakura-pachinko/src/style.css: .scroll, .paper, .vf-*, .hanko) */
+.verify-panel.scroll { position: relative; margin-top: 8px; font-family: var(--font-j); color: var(--ink); }
+.verify-panel .rod { display: block; height: 14px; background: var(--wood-d); border: 3px solid var(--ink); margin: 0 -14px; }
+.verify-panel .rod.bottom { height: 18px; }
+.verify-panel .paper {
+  background: var(--washi);
+  border-left: 3px solid var(--ink);
+  border-right: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 10px #e8dcbc;
+  padding: 20px 26px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+}
+.verify-panel h2 { margin: 0; text-align: center; font-size: 26px; font-weight: 400; }
+.verify-panel h2 small { font-size: 18px; color: var(--wood-d); }
+
+/* Forms: round no. lookup, then seed + round */
+.verify-panel form { display: flex; flex-direction: column; gap: 8px; }
+.verify-panel .vf-line { flex-direction: row; display: flex; align-items: center; gap: 8px; }
+.verify-panel .vf-line label { flex: 0 0 76px; font-size: 14px; color: var(--wood-d); }
+.verify-panel .vf-line input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: #fffaf0;
+  padding: 0 8px;
+  font: 20px var(--font-v);
+  color: var(--ink);
+}
+.verify-panel .vf-line input:focus { outline: 3px solid var(--ver); outline-offset: 1px; }
+.verify-panel .vf-seed { border-top: 2px dashed #d8ccb0; padding-top: 8px; }
+.stage .verify-panel button.ghost-btn {
+  white-space: nowrap;
+  font: 14px var(--font-j);
+  color: var(--ink);
+  background: var(--washi);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  min-height: 36px;
+  padding: 0 12px;
+}
+.stage .verify-panel button.ghost-btn:hover:not(:disabled) { background: #fbe7dc; }
+.verify-panel .hint { margin: 0; font-size: 14px; line-height: 1.45; color: var(--wood-d); }
+.verify-panel .error { margin: 0; font-size: 14px; color: var(--ver-d); }
+
+/* The four checks and the seal */
+.vf-checks { list-style: none; margin: 0; padding: 8px 0 0; display: flex; flex-direction: column; gap: 6px; border-top: 2px solid #d8ccb0; }
+.vf-check { display: grid; grid-template-columns: 22px 22px 1fr; gap: 8px; align-items: start; }
+.vf-num { font-size: 15px; color: var(--wood-d); }
+.vf-icon { font-size: 16px; text-align: center; }
+.vf-check.ok .vf-icon { color: #2f6a3a; }
+.vf-check.bad .vf-icon { color: var(--ver); }
+.vf-check.na .vf-icon, .vf-check.wait .vf-icon { color: #b0a080; }
+.vf-text { display: flex; flex-direction: column; }
+.vf-title { font-size: 15px; }
+.vf-check.bad .vf-title { color: var(--ver-d); }
+.vf-check.na .vf-title { color: #9a8a6a; }
+.vf-detail { font-size: 13px; line-height: 1.45; color: var(--wood-d); overflow-wrap: anywhere; }
+.vf-detail a { color: var(--ver-d); }
+.verify-panel .hanko {
+  align-self: center;
+  width: 54px;
+  height: 54px;
+  border: 4px solid var(--ver);
+  color: var(--ver);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  transform: rotate(-8deg);
+  opacity: 0.25;
+}
+.verify-panel .hanko.on { opacity: 1; }
+.verify-panel .hanko.bad { opacity: 1; border-color: #7a1a10; color: #7a1a10; }
+
+/* Balls per pocket */
+.vf-pockets { list-style: none; margin: 0; padding: 8px 0 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; min-height: 90px; border-top: 2px solid #d8ccb0; }
+.vf-pk { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.vf-n { font: 17px var(--font-v); }
+.vf-bar { width: 100%; min-height: 2px; background: var(--wood); border: 2px solid var(--ink); box-sizing: border-box; }
+.vf-pk:nth-child(4) .vf-bar { background: var(--gold); }
+.vf-m { font: 15px var(--font-v); color: var(--wood-d); }
+
+/* Verdict, replay button and the chain record */
+.verify-panel .report { display: flex; flex-direction: column; gap: 8px; border-top: 2px solid #d8ccb0; padding-top: 8px; }
+.verify-panel .verdict { margin: 0; font-size: 14px; line-height: 1.45; }
+.verify-panel .verdict.verified, .verify-panel .verdict.caught, .verify-panel .verdict.upheld { color: #2f6a3a; }
+.verify-panel .verdict.paidMismatch, .verify-panel .verdict.unchallenged { color: var(--ver-d); }
+.verify-panel .verdict.refunded, .verify-panel .verdict.inProgress { color: var(--wood-d); }
 .verify-panel .replay { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.vf-record-box summary { cursor: pointer; font-size: 14px; color: var(--wood-d); }
+.vf-record { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 13px; }
+.vf-record dt { color: var(--wood-d); }
+.vf-record dd { margin: 0; overflow-wrap: anywhere; }
+.verify-panel a { color: var(--ver-d); }
+.verify-panel .mono { font: 16px var(--font-v); }
+.verify-panel .match { color: #2f6a3a; }
+.verify-panel .mismatch { color: var(--ver-d); }
+.verify-panel .committee { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.verify-panel .committee .matchesOperator { color: #2f6a3a; }
+.verify-panel .committee .differsFromOperator { color: var(--ver-d); }
+.verify-panel .committee .waiting { color: #9a8a6a; }
+.verify-panel .copy-value button.link { color: var(--wood-d); }
+.verify-panel .copy-value button.link:hover:not(:disabled) { color: var(--ver-d); }
+
+/* npm run replay line: ink strip with gold text (Sakura .cmd) */
+.verify-panel .replay-command .hint { color: var(--wood-d); }
+.verify-panel .replay-command .copy-value { background: var(--ink); padding: 6px 8px 6px 12px; }
+.verify-panel .replay-command .copy-value .value { background: none; padding: 0; font: 18px var(--font-v); color: var(--gold); }
+.verify-panel .replay-command .copy-value button.link { color: var(--washi); }

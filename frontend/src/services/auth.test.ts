@@ -5,7 +5,18 @@
  * values or ApiErrors. `fetch` is replaced with a fake; no server needed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, fetchMe, login, logout, readCookie, register } from './auth'
+import {
+  ApiError,
+  fetchMe,
+  fetchWalletLinks,
+  linkWallet,
+  login,
+  logout,
+  readCookie,
+  register,
+  unlinkWallet,
+  walletChallenge,
+} from './auth'
 
 /** Builds a minimal fetch Response stand-in. */
 function reply(status: number, body?: unknown): Response {
@@ -45,7 +56,7 @@ describe('login', () => {
 
     const user = await login('kevin', 'pw')
 
-    expect(user).toEqual({ id: 1, username: 'kevin' })
+    expect(user).toEqual({ id: 1, username: 'kevin', wallet: null })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/api\/auth\/login$/)
     expect(init.method).toBe('POST')
@@ -103,14 +114,14 @@ describe('register', () => {
 
   it('returns the new user on 201', async () => {
     fetchMock.mockResolvedValueOnce(reply(201, { id: 7, username: 'kiana' }))
-    expect(await register('kiana', 'pw')).toEqual({ id: 7, username: 'kiana' })
+    expect(await register('kiana', 'pw')).toEqual({ id: 7, username: 'kiana', wallet: null })
   })
 })
 
 describe('fetchMe', () => {
   it('returns the user when logged in', async () => {
     fetchMock.mockResolvedValueOnce(reply(200, { id: 1, username: 'kevin' }))
-    expect(await fetchMe()).toEqual({ id: 1, username: 'kevin' })
+    expect(await fetchMe()).toEqual({ id: 1, username: 'kevin', wallet: null })
     expect(fetchMock.mock.calls[0][1].method).toBe('GET')
   })
 
@@ -129,5 +140,46 @@ describe('logout', () => {
   it('accepts an empty 204 reply', async () => {
     fetchMock.mockResolvedValueOnce(reply(204))
     await expect(logout()).resolves.toBeUndefined()
+  })
+})
+
+describe('wallet link (SPEC.md §5)', () => {
+  const ADDR = `0x${'ab'.repeat(32)}`
+
+  it('reads the linked wallet on the user', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { id: 1, username: 'kevin', wallet: ADDR }))
+    expect(await fetchMe()).toEqual({ id: 1, username: 'kevin', wallet: ADDR })
+  })
+
+  it('asks for the link message', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { message: 'sign me' }))
+    expect(await walletChallenge(ADDR)).toBe('sign me')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/auth\/wallet\/challenge$/)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ address: ADDR })
+  })
+
+  it('links with the signature, and reports a wallet taken by someone else', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { address: ADDR }))
+    expect(await linkWallet(ADDR, 'c2ln')).toBe(ADDR)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ address: ADDR, signature: 'c2ln' })
+    fetchMock.mockResolvedValueOnce(reply(409, { detail: 'This wallet is linked to another account.' }))
+    await expect(linkWallet(ADDR, 'c2ln')).rejects.toThrow('linked to another account')
+  })
+
+  it('unlinks with DELETE and the CSRF header', async () => {
+    fetchMock.mockResolvedValueOnce(reply(204))
+    await expect(unlinkWallet()).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/auth\/wallet$/)
+    expect(init.method).toBe('DELETE')
+    expect(init.headers['X-CSRFToken']).toBe('tok123')
+  })
+
+  it('lists linked wallets, skipping malformed rows', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, [{ username: 'kevin', address: ADDR }, { username: 3 }, null]))
+    expect(await fetchWalletLinks()).toEqual([{ username: 'kevin', address: ADDR }])
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/wallets$/)
   })
 })

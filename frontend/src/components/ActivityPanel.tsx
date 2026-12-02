@@ -91,7 +91,9 @@ export function ActivityPanel({ deployment, client, onVerify }: Props) {
     <section className="activity-panel">
       <header>
         <div>
-          <h2>On-chain activity</h2>
+          <h2>
+            <span lang="ja">活動</span> · on-chain activity
+          </h2>
           <p className="hint">
             Live from Sui testnet · amounts in SUI ·{' '}
             <a href={`${TESTNET_EXPLORER_OBJECT}/${deployment.packageId}`} target="_blank" rel="noreferrer">

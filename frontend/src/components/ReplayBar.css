@@ -1,0 +1,31 @@
+/* Replay controls in the tray (from sakura-pachinko/src/style.css: .tray.replay); .tray itself is in PlayControls.css */
+.tray.replay { gap: 10px; padding: 0 14px; }
+.tray.replay[data-empty] { opacity: 0.55; }
+.stage .tray.replay .rp-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  padding: 0;
+  font-size: 18px;
+  color: var(--gold-l);
+  background: var(--ver);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 0 3px 0 0 var(--ink);
+}
+.stage .tray.replay .rp-btn:hover:not(:disabled) { background: #e85a3e; }
+.rp-speeds { display: flex; flex: 0 0 auto; }
+.stage .rp-speeds button {
+  font: 18px var(--font-v);
+  min-width: 36px;
+  min-height: 40px;
+  padding: 0 4px;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--washi);
+  margin-left: -2px;
+}
+.stage .rp-speeds button[aria-pressed='true'] { background: var(--ink); color: var(--gold); }
+.rp-seek { flex: 1 1 auto; min-width: 60px; accent-color: var(--ver); height: 28px; }
+.rp-tick { font: 17px var(--font-v); white-space: nowrap; text-align: right; color: var(--ink); }

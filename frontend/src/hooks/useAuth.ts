@@ -32,6 +32,12 @@ export interface AuthActions {
   readonly logout: () => Promise<void>
   /** Clears `error` and `fieldErrors`, e.g. when switching form mode. */
   readonly clearError: () => void
+  /**
+   * Links `address` to the signed-in account (SPEC.md §5): asks for the one-time message, has the
+   * wallet sign it (`sign` returns the base64 signature), sends it, then reloads the account.
+   */
+  readonly linkWallet: (address: string, sign: (message: string) => Promise<string>) => Promise<void>
+  readonly unlinkWallet: () => Promise<void>
 }
 
 const INITIAL_STATE: AuthState = {
@@ -97,8 +103,26 @@ export function useAuth(): { state: AuthState } & AuthActions {
   )
   const logout = useCallback(() => submit(async () => (await auth.logout(), null)), [submit])
   const clearError = useCallback(() => setState((s) => ({ ...s, error: null, fieldErrors: {} })), [])
+  const linkWallet = useCallback(
+    (address: string, sign: (message: string) => Promise<string>) =>
+      submit(async () => {
+        const message = await auth.walletChallenge(address)
+        let signature: string
+        try {
+          signature = await sign(message)
+        } catch (error) {
+          // The wallet refused or failed (e.g. the player clicked Reject): say so, not a generic error.
+          const reason = error instanceof Error ? error.message : String(error)
+          throw new auth.ApiError(0, `The wallet did not sign: ${reason}`)
+        }
+        await auth.linkWallet(address, signature)
+        return auth.fetchMe()
+      }),
+    [submit],
+  )
+  const unlinkWallet = useCallback(() => submit(async () => (await auth.unlinkWallet(), auth.fetchMe())), [submit])
 
-  return { state, login, register, logout, clearError }
+  return { state, login, register, logout, clearError, linkWallet, unlinkWallet }
 }
 
 /** ApiError messages are written for players; anything else gets a generic one. */
