@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { parseReplayArgs, replayReport } from '../src/replay'
 
 const GOLDEN_SEED = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, '0')).join('')
-const GOLDEN_HASH = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+const GOLDEN_HASH = '1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66'
 
 beforeAll(() => initPhysics())
 
@@ -39,7 +39,7 @@ describe('replayReport', () => {
   it('prints the golden fixture: end tick, hash, outcomes and pocket tally', () => {
     const report = replayReport(GOLDEN_SEED, 1n, DEFAULT_CONFIG)
     expect(report).toContain(`config     ${DEFAULT_CONFIG.version}`)
-    expect(report).toContain('endTick    1422')
+    expect(report).toContain('endTick    2027')
     expect(report).toContain(`resultHash ${GOLDEN_HASH}`)
     expect(report).toMatch(/landed     100 \/ 100/)
     expect(report).toMatch(/^pocket 0 +\d+/m)

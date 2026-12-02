@@ -5,6 +5,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_CONFIG } from '@pachinko/physics'
 import App from './App'
 
 /** jsdom has no canvas; count draw calls on a stand-in context instead. */
@@ -53,7 +54,7 @@ describe('App', () => {
     const calls = stubCanvas()
     render(<App />)
     expect(screen.getByText('Play on-chain, or verify a round, to see it on the board.')).toBeTruthy()
-    expect(calls.arc).toBeGreaterThan(200) // 203 pins
+    expect(calls.arc).toBeGreaterThan(DEFAULT_CONFIG.pins.length) // every pin of the Sakura board, plus more
   })
 
   it('shows the sign-in form once the session check says signed out', async () => {
@@ -130,7 +131,7 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
     // docs/SPEC.md §3 golden fixture: the Verify scroll shows the board's hash once the balls land.
-    const golden = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+    const golden = '1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66'
     expect(await screen.findByTitle(golden, undefined, { timeout: 30_000 })).toBeTruthy()
     expect(screen.getByTitle(seed)).toBeTruthy()
     // A pasted seed proves only check 2 (replayed in your browser).

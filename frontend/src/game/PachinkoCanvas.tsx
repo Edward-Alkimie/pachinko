@@ -11,7 +11,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { MachineConfig, RoundResult } from '@pachinko/physics'
 import { RECORD_EVERY } from '../hooks/useRound'
-import { boardPixelSize, drawBalls, drawBoard, type PocketLabels } from './drawBoard'
+import { bellRingTimeline } from './bells'
+import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtSpinners, type BoardArt } from './drawArt'
+import { boardPixelSize, drawBalls, drawBoard, drawSpinners, type PocketLabels } from './drawBoard'
 import { drawParticles, drawPocketGlow, drawScoreDisplays, drawTrails } from './drawEffects'
 import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trailFor } from './effects'
 import { frameIndexAt } from './playback'
@@ -31,7 +33,8 @@ interface Props {
   scale?: number
 }
 
-const DEFAULT_SCALE = 10
+/** Pixels per board unit (1 unit = 1 art pixel): the 120 × 200 board is drawn at 480 × 800. */
+const DEFAULT_SCALE = 4
 /** Frames of trail behind each ball (one frame = RECORD_EVERY ticks). */
 const TRAIL_FRAMES = 4
 /** At most this many landing chimes per animation frame, so a burst of landings stays musical. */
@@ -57,6 +60,30 @@ const prefersReducedMotion = () => motionQuery()?.matches ?? false
  * True once the board's pixel fonts (DotGothic16, VT323) have loaded. The pocket labels live in the
  * cached static layer, so it must be redrawn then; until that (or offline) the fallback fonts show.
  */
+/** Loads Sakura's pixel art (public/art); null until all four images are ready (never in tests). */
+function useBoardArt(): BoardArt | null {
+  const [art, setArt] = useState<BoardArt | null>(null)
+  useEffect(() => {
+    let live = true
+    const load = (name: string) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image()
+        image.onload = () => resolve(image)
+        image.onerror = reject
+        image.src = `${import.meta.env.BASE_URL}art/${name}.png`
+      })
+    Promise.all(['board', 'taiko', 'pinwheel', 'ball'].map(load))
+      .then(([board, taiko, pinwheel, ball]) => {
+        if (live) setArt({ board, taiko, pinwheel, ball })
+      })
+      .catch(() => undefined) // missing art: keep the plain drawing
+    return () => {
+      live = false
+    }
+  }, [])
+  return art
+}
+
 function useFontsReady(): boolean {
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -88,6 +115,9 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
   const reducedMotion = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => false)
   const muted = useSyncExternalStore(subscribeMuted, isMuted, isMuted)
   const fontsReady = useFontsReady()
+  const art = useBoardArt()
+  // Bell rings per recorded frame (display only: lamps, 鈴 BELLS, CHANCE banner).
+  const bellTimeline = useMemo(() => (result ? bellRingTimeline(result.frames, config) : []), [result, config])
 
   const labels: PocketLabels = useMemo(
     () => ({
@@ -118,7 +148,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     }
 
     // Static layer: rebuilt only when what it shows changes.
-    const key = `${pixelWidth}x${pixelHeight}|${labels.tiers.join()}|${labels.multipliers?.join() ?? ''}|${fontsReady}`
+    const key = `${pixelWidth}x${pixelHeight}|${labels.tiers.join()}|${labels.multipliers?.join() ?? ''}|${fontsReady}|${art ? 'art' : 'plain'}`
     if (staticLayer.current?.key !== key) {
       const layer = document.createElement('canvas')
       layer.width = pixelWidth
@@ -128,13 +158,39 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
         layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
         layerCtx.fillStyle = BOARD_COLORS.background
         layerCtx.fillRect(0, 0, size.width, size.height)
-        drawBoard(layerCtx, config, scale, labels)
+        if (art) drawArtBoard(layerCtx, art, config, scale)
+        else drawBoard(layerCtx, config, scale, labels)
       }
       staticLayer.current = { key, canvas: layer }
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.imageSmoothingEnabled = false
     ctx.drawImage(staticLayer.current.canvas, 0, 0, size.width, size.height)
+
+    // Sakura's look: the art, sprites at the physics positions and angles, and its overlay.
+    if (art) {
+      drawArtSpinners(ctx, art, config, scale, result ? tick : 0)
+      const frameIndex = result ? frameIndexAt(tick, RECORD_EVERY, result.frames.length) : -1
+      const balls = result && frameIndex >= 0 ? result.frames[frameIndex].balls : []
+      if (result && !reducedMotion) {
+        const events = landingEvents(result.outcomes, result.landedAtTick, tick)
+        const particles = events.flatMap((e) => {
+          const pocket = config.pockets[e.pocket]
+          return particlesFor(e, { x: (pocket.xMin + pocket.xMax) / 2, y: config.exitY }, labels.tiers[e.pocket], config)
+        })
+        drawParticles(ctx, config, scale, particles)
+      }
+      drawArtBalls(ctx, art, balls, config, scale)
+      drawArtOverlay(ctx, config, scale, {
+        landed: result ? liveScore(result.outcomes, result.landedAtTick, tick, payTable).landed : 0,
+        bellRings: frameIndex >= 0 ? (bellTimeline[frameIndex] ?? 0) : 0,
+        multipliers: labels.multipliers,
+      })
+      return
+    }
+    // Spinners move every tick, so they're drawn per frame (at rest before a round).
+    drawSpinners(ctx, config, scale, result ? tick : 0)
     if (!result) {
       drawScoreDisplays(ctx, config, scale, null)
       return
@@ -150,7 +206,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     }
     drawBalls(ctx, balls, config, scale)
     if (!reducedMotion) {
-      const mouthY = config.board.height - config.pocketDepth
+      const mouthY = config.exitY
       const particles = events.flatMap((e) => {
         const pocket = config.pockets[e.pocket]
         const origin = { x: (pocket.xMin + pocket.xMax) / 2, y: mouthY }
@@ -159,7 +215,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
       drawParticles(ctx, config, scale, particles)
     }
     drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable))
-  }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion, fontsReady])
+  }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion, fontsReady, art, bellTimeline])
 
   // Sounds: chimes for balls that landed since the previous frame, a fanfare once all are down.
   const heard = useRef<{ result: RoundResult | null; tick: number }>({ result: null, tick: 0 })

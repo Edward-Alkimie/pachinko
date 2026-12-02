@@ -17,7 +17,7 @@ vi.mock('@pachinko/chain', async (importOriginal) => ({
 // docs/SPEC.md §3 golden fixture: seed 000102…1f, round 1.
 const GOLDEN_SEED = Uint8Array.from({ length: 32 }, (_, i) => i)
 const GOLDEN_SEED_HEX = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
-const GOLDEN_HASH = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+const GOLDEN_HASH = '1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66'
 const DEPLOYMENT = { packageId: `0x${'01'.repeat(32)}` } as Deployment
 
 function mockSettledRound() {
@@ -75,7 +75,7 @@ describe('VerifyPanel', () => {
     expect(playOnBoard).toHaveBeenCalledWith(GOLDEN_SEED_HEX, 1n)
     expect(playOnBoard).toHaveBeenCalledTimes(1)
     // "Board" and "Paid on" both show the golden hash; the payout is marked ✓.
-    expect(screen.getAllByText('06e86fe4…8151')).toHaveLength(2)
+    expect(screen.getAllByText('1c212bad…fc66')).toHaveLength(2)
     expect(within(document.querySelector('.vf-record') as HTMLElement).getByText('✓')).toBeTruthy()
   }, 30_000)
 
@@ -160,7 +160,7 @@ describe('VerifyPanel', () => {
     renderPanel(true)
     const seed = await screen.findByText('00010203…1e1f')
     expect(seed.getAttribute('title')).toBe(GOLDEN_SEED_HEX)
-    expect(screen.getByText('06e86fe4…8151').getAttribute('title')).toBe(GOLDEN_HASH)
+    expect(screen.getByText('1c212bad…fc66').getAttribute('title')).toBe(GOLDEN_HASH)
     expect(screen.getByText('npm run replay -- 00010203…1e1f 1')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy seed' }))

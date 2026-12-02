@@ -16,7 +16,7 @@ vi.mock('@pachinko/chain', async (importOriginal) => ({
 
 // docs/SPEC.md §3 golden fixture: seed 000102…1f, round 1.
 const GOLDEN_SEED = Uint8Array.from({ length: 32 }, (_, i) => i)
-const GOLDEN_HASH = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+const GOLDEN_HASH = '1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66'
 const DEPLOYMENT = { packageId: `0x${'01'.repeat(32)}` } as Deployment
 const CLIENT = {} as ClientWithCoreApi
 const HISTORY = { votes: [] } as unknown as RoundHistory

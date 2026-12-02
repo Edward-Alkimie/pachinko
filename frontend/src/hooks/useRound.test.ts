@@ -10,7 +10,7 @@ import type { RoundResult } from '@pachinko/physics'
 import { useRound } from './useRound'
 
 const GOLDEN_SEED = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
-const GOLDEN_HASH = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+const GOLDEN_HASH = '1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66'
 /** Each fake animation frame jumps 1 s ahead (= 120 ticks). */
 const FAKE_FRAME_MS = 1000
 
