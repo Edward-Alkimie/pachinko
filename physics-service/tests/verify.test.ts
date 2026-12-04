@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { compareOutcomes, parseVerifyRequest, verifyRound } from '../src/verify'
 
 const GOLDEN_SEED = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, '0')).join('')
-const GOLDEN_HASH = '06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151'
+const GOLDEN_HASH = 'c006a20ae2ed7d4384632e8cd2d140822bb1090561f30f38e2f131ec661a3da6'
 const POCKETS = DEFAULT_CONFIG.pockets.length
 const BALLS = DEFAULT_CONFIG.timing.ballsPerRound
 

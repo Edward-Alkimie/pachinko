@@ -2,14 +2,23 @@
 
 Shared contract between frontend, physics-service, backend and verifier.
 
-## 1. Machine config (`physics/src/config.ts`, version `pachinko-v0.1.0`)
-- Units: centimetres, seconds. Origin top-left, **y points down**, gravity `(0, 500)`.
-- Board 48 × 64; ball radius 0.55; pin radius 0.2; 14 staggered pin rows (15 / 14 pins), spacing 3.
-- 7 pockets covering x = 0–48: `[0,6) [6,13) [13,20) [20,28) [28,35) [35,42) [42,48]`, depth 6.
-- Launcher: x = 24 ± 6, y = 3, horizontal speed within ± 20 (both from the seed).
-- Timing: 120 Hz, a ball every 12 ticks (10/s), 100 balls, `maxTicks` = 7200 (60 s).
-- Pin positions come from `buildPins(config)` (pure arithmetic). `validateConfig` must return `[]`.
-- Any value change ⇒ bump `version`.
+## 1. Machine config (`physics/src/config.ts`, version `pachinko-v0.3.0`, the Sakura shrine board)
+- Units: 1 unit = 1 pixel of the board art (120 × 200), seconds. Origin top-left, **y points down**,
+  gravity `(0, 700)`.
+- Geometry: `physics/src/sakuraLevel.ts`, a copy of `sakura-pachinko/src/level.json` with a taller dome (v0.3.0: a squared arch, superellipse exponent 2.6, over x 8..112 reaching y = 10; the branch walls lengthened to meet it):
+  13 wall / rail polylines, 50 pins (incl. the 2 bell bodies), 2 kickers (restitution 1.3, combine Max),
+  3 kinematic spinners (hub radius 1.5 + arm boxes), 2 push zones, 2 bell rings (display only).
+- Materials: ball radius 2, density 1, restitution 0.45, friction 0.1; walls and pins 0.45 / 0.1;
+  spinners 0.5 / 0.2.
+- 7 pockets by x: `[0,23) [23,38) [38,53) [53,68) [68,83) [83,98) [98,120]`; a ball has landed when
+  `y > exitY = 148`.
+- Launcher: x = 61 ± 20 (Sakura's spawn x ∈ [41, 81]), y = 26.5 (Sakura used 37.5), horizontal speed within ± 30.
+- Timing: 120 Hz, a ball every 18 ticks, 100 balls, `maxTicks` = 28 800 (240 s).
+- Nudge (anti-stuck): a ball slower than 3 units/s for 60 ticks in a row gets impulse
+  `(±25, −20) · mass`, + when `(tick + ball_id)` is even.
+- `validateConfig` must return `[]`. Any value change ⇒ bump `version`.
+- v0.1.0 (the 48 × 64 pin grid) and v0.2.0 (Sakura's original round dome, top y = 28) are retired: rounds
+  played on them can no longer be replayed by this code.
 
 ## 2. Seed derivation (`physics/src/seed.ts`)
 - Seed: 32 bytes, written as 64 hex chars (optional `0x`). Real rounds: from `sui::random`.
@@ -19,21 +28,25 @@ Shared contract between frontend, physics-service, backend and verifier.
 - `unit(k) = u32_be(bytes[4k..4k+4]) / 2^32` ∈ [0, 1).
 - Launch of ball `i`: `tick = i · launchIntervalTicks`,
   `x = launcher.x + (2·unit(0) − 1)·spreadX`, `vx = (2·unit(1) − 1)·maxVx`, `y = launcher.y`, `vy = 0`.
-- Test vector: seed `000102…1e1f`, round 1, ball 0 → `x = 23.16981352865696`, `vx = 15.677450075745583`.
+- Test vector: seed `000102…1e1f`, round 1, ball 0 → `x = 58.232711762189865`, `vx = 23.516175113618374`
+  (v0.2.0 launcher; the derivation and its `unit` values are the same as in v0.1.0).
 
 ## 3. Round simulation and output (`physics/src/runRound.ts`, `hash.ts`)
 - Engine: `@dimforge/rapier2d-deterministic-compat` **0.21.0** exactly. `dt = 1 / tickHz`. Balls use CCD.
-- Static colliders: walls + dividers (cuboids), pins (balls), all with pin restitution/friction.
-- Each tick, in this order: (1) spawn balls whose `tick` == now, ball-id order; (2) `world.step()`;
-  (3) ball-id order: ball with `y > board.height − pocketDepth + ball.radius` has landed →
-  pocket = the one with `xMin ≤ x < xMax` (x = width → last pocket), ball removed.
+- World, built in this order: one fixed body with the walls (polylines), pins, kickers; then each
+  spinner's kinematic body (hub ball + arm cuboids).
+- Each tick, in this order: (1) spawn balls whose `tick` == now, ball-id order;
+  (2) each spinner's next rotation = `ω · (tick + 1) · dt` (never accumulated);
+  (3) ball-id order: push-zone impulse `force · dt · mass` when inside a zone, then the nudge;
+  (4) `world.step()`; (5) ball-id order: ball with `y > exitY` has landed →
+  pocket = the one with `xMin ≤ x < xMax` (outside → the nearest end pocket), ball removed.
 - Ends when all balls landed, or at `maxTicks`; unlanded balls → outcome `-1`.
 - `outcomes: number[]` — pocket id per ball, in ball-id order.
 - `resultHash = SHA-256(
     "PACHINKO-RESULT-V1" ‖ u16 BE len(version) ‖ version ‖ seed (32) ‖ u64 BE round_id
     ‖ u32 BE ball_count ‖ i16 BE outcome × ball_count)`, lowercase hex.
-- Golden fixture (v0.1.0): seed `000102…1e1f`, round 1 → `endTick 1422`,
-  hash `06e86fe4ce78394b27ef1d942c164292ce763d94aa54ca20f82ccdb24b818151`. Every platform must match.
+- Golden fixture (v0.3.0): seed `000102…1e1f`, round 1 → `endTick 2137`,
+  hash `c006a20ae2ed7d4384632e8cd2d140822bb1090561f30f38e2f131ec661a3da6`. Every platform must match.
 
 ## 4. Backend check
 Backend re-runs `runRound(seed)` with the same physics version and compares each

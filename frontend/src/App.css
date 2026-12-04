@@ -143,6 +143,11 @@
   outline: 4px solid var(--gold);
   outline-offset: 2px;
 }
+/* The 120 × 200 board (drawn 480 × 800) shown 640 px tall so the cabinet fits the 1080 px stage. */
+/* As big as the cabinet allows (top row 124 + topper 82 + padding 24 + tray 108 leaves 680). */
+.viewport.scaled .pachinko-canvas { height: 670px !important; width: auto !important; }
+/* Sakura's pixel art: scale with hard pixels, never blur. */
+.pachinko-canvas { image-rendering: pixelated; }
 
 /* Side columns hold the existing panels as dark ink cards (each panel gets Sakura paper in later steps) */
 .col { min-height: 0; display: flex; flex-direction: column; gap: 16px; }

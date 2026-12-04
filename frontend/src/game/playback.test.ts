@@ -18,18 +18,20 @@ describe('clockTickAt', () => {
 })
 
 describe('ballsLaunched', () => {
-  const timing = DEFAULT_CONFIG.timing // one ball every 12 ticks, 100 balls
+  const timing = DEFAULT_CONFIG.timing
+  const every = timing.launchIntervalTicks
+  const last = timing.ballsPerRound - 1
 
   it('launches ball i at tick i × launchIntervalTicks (physics seed.ts)', () => {
     expect(ballsLaunched(0, timing)).toBe(1)
-    expect(ballsLaunched(11, timing)).toBe(1)
-    expect(ballsLaunched(12, timing)).toBe(2)
-    expect(ballsLaunched(99 * 12 - 1, timing)).toBe(99)
+    expect(ballsLaunched(every - 1, timing)).toBe(1)
+    expect(ballsLaunched(every, timing)).toBe(2)
+    expect(ballsLaunched(last * every - 1, timing)).toBe(last)
   })
 
   it('stops at the round size', () => {
-    expect(ballsLaunched(99 * 12, timing)).toBe(100)
-    expect(ballsLaunched(10_000, timing)).toBe(100)
+    expect(ballsLaunched(last * every, timing)).toBe(timing.ballsPerRound)
+    expect(ballsLaunched(100_000, timing)).toBe(timing.ballsPerRound)
   })
 
   it('is 0 before the first tick', () => {

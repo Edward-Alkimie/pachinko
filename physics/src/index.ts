@@ -1,21 +1,28 @@
 export {
   DEFAULT_CONFIG,
   ballsPerSecond,
-  buildPins,
+  spinnerAngle,
   validateConfig,
 } from './config'
 export type {
   BallSpec,
+  Bell,
+  Circle,
+  Kicker,
   Launcher,
   MachineConfig,
   Material,
-  PinGrid,
+  Nudge,
   Pocket,
+  Polyline,
+  Spinner,
+  SpinnerArm,
   Timing,
   Vec2,
+  Zone,
 } from './config'
-export { buildDividers, buildWalls, pocketCentres } from './geometry'
-export type { Box, PocketCentre } from './geometry'
+export { pocketCentres } from './geometry'
+export type { PocketCentre } from './geometry'
 export {
   EVENT_LAUNCH,
   SEED_BYTES,

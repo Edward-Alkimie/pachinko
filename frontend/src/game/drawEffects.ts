@@ -3,19 +3,20 @@
  * score displays at the top. Inputs come from ./effects.ts; this file only paints.
  */
 import type { MachineConfig } from '@pachinko/physics'
+import { POCKET_BAND } from './drawBoard'
 import { formatSui, type LiveScore, type Particle } from './effects'
 import type { Tier } from './payTable'
 import { BOARD_COLORS, FONT_DIGITS, FONT_JP, TIER_COLORS } from './theme'
 
-const DISPLAY = { x: 1, y: 0.8, width: 13, height: 4.4 } // board units (cm), top-left display
+// Board units: the two LCDs sit in the bottom corners under the pockets, as on the Sakura board.
+const DISPLAY = { x: 8, y: 168, width: 38, height: 24 }
 const DISPLAY_LABEL_PX = 12
 const DISPLAY_VALUE_PX = 28
 
-/** Runs `draw` in board units (cm), like drawBoard: scaled, then shifted past the wall. */
-function inBoardSpace(ctx: CanvasRenderingContext2D, config: MachineConfig, scale: number, draw: () => void) {
+/** Runs `draw` in board units, like drawBoard. */
+function inBoardSpace(ctx: CanvasRenderingContext2D, scale: number, draw: () => void) {
   ctx.save()
   ctx.scale(scale, scale)
-  ctx.translate(config.wallThickness, config.wallThickness)
   draw()
   ctx.restore()
 }
@@ -28,14 +29,14 @@ export function drawPocketGlow(
   glow: readonly number[],
   tiers: readonly Tier[],
 ) {
-  const top = config.board.height - config.pocketDepth
-  inBoardSpace(ctx, config, scale, () => {
+  const top = config.exitY
+  inBoardSpace(ctx, scale, () => {
     for (const p of config.pockets) {
       const g = glow[p.id]
       if (g <= 0) continue
       ctx.globalAlpha = g * (tiers[p.id] === 'large' ? 0.75 : 0.5)
       ctx.fillStyle = BOARD_COLORS.ballLight
-      ctx.fillRect(p.xMin, top, p.xMax - p.xMin, config.pocketDepth)
+      ctx.fillRect(p.xMin, top, p.xMax - p.xMin, POCKET_BAND)
       ctx.globalAlpha = g
       ctx.fillStyle = TIER_COLORS[tiers[p.id]]
       ctx.fillRect(p.xMin, top - 0.4, p.xMax - p.xMin, 0.4)
@@ -52,7 +53,7 @@ export function drawTrails(
   trails: readonly (readonly { readonly x: number; readonly y: number }[])[],
 ) {
   const r = config.ball.radius
-  inBoardSpace(ctx, config, scale, () => {
+  inBoardSpace(ctx, scale, () => {
     for (const trail of trails) {
       trail.forEach((point, i) => {
         const strength = (i + 1) / (trail.length + 1)
@@ -68,11 +69,11 @@ export function drawTrails(
 /** Gold sparks from landings. */
 export function drawParticles(
   ctx: CanvasRenderingContext2D,
-  config: MachineConfig,
+  _config: MachineConfig, // kept so every effect painter takes the same arguments
   scale: number,
   particles: readonly Particle[],
 ) {
-  inBoardSpace(ctx, config, scale, () => {
+  inBoardSpace(ctx, scale, () => {
     for (const p of particles) {
       ctx.fillStyle = `rgba(${BOARD_COLORS.spark}, ${p.alpha})`
       ctx.beginPath()
@@ -85,16 +86,14 @@ export function drawParticles(
 /** One Sakura LCD: black panel, gold border with an ink outline, label over pixel digits. `left` is in board units. */
 function drawDisplay(
   ctx: CanvasRenderingContext2D,
-  config: MachineConfig,
   scale: number,
   left: number,
   label: string,
   value: string,
   lit: boolean,
 ) {
-  const t = config.wallThickness
-  const x = Math.round((left + t) * scale)
-  const y = Math.round((DISPLAY.y + t) * scale)
+  const x = Math.round(left * scale)
+  const y = Math.round(DISPLAY.y * scale)
   const w = Math.round(DISPLAY.width * scale)
   const h = Math.round(DISPLAY.height * scale)
   ctx.fillStyle = BOARD_COLORS.ink
@@ -124,9 +123,9 @@ export function drawScoreDisplays(
 ) {
   ctx.save()
   const balls = score ? `${score.landed}/${score.total}` : `0/${config.timing.ballsPerRound}`
-  drawDisplay(ctx, config, scale, DISPLAY.x, '玉 BALLS', balls, score !== null)
+  drawDisplay(ctx, scale, DISPLAY.x, '玉 BALLS', balls, score !== null)
   const win = score?.winMist != null ? formatSui(score.winMist) : '—'
   const right = config.board.width - DISPLAY.x - DISPLAY.width
-  drawDisplay(ctx, config, scale, right, '勝 WIN (SUI)', win, (score?.winMist ?? 0n) > 0n)
+  drawDisplay(ctx, scale, right, '勝 WIN (SUI)', win, (score?.winMist ?? 0n) > 0n)
   ctx.restore()
 }
