@@ -7,9 +7,9 @@ function withChanges(change: (c: MachineConfig) => MachineConfig): MachineConfig
   return change(structuredClone(DEFAULT_CONFIG) as MachineConfig)
 }
 
-describe('DEFAULT_CONFIG (machine pachinko-v0.2.0, the Sakura shrine board)', () => {
+describe('DEFAULT_CONFIG (machine pachinko-v0.3.0, the Sakura shrine board)', () => {
   it('is valid and versioned', () => {
-    expect(DEFAULT_CONFIG.version).toBe('pachinko-v0.2.0')
+    expect(DEFAULT_CONFIG.version).toBe('pachinko-v0.3.0')
     expect(validateConfig(DEFAULT_CONFIG)).toEqual([])
   })
 
@@ -45,7 +45,7 @@ describe('DEFAULT_CONFIG (machine pachinko-v0.2.0, the Sakura shrine board)', ()
 
   it("spawns balls across Sakura's spawn range: x in [41, 81], vx in ±30", () => {
     const { x, spreadX, maxVx, y } = DEFAULT_CONFIG.launcher
-    expect([x - spreadX, x + spreadX, maxVx, y]).toEqual([41, 81, 30, 37.5])
+    expect([x - spreadX, x + spreadX, maxVx, y]).toEqual([41, 81, 30, 26.5])
   })
 
   it("has 7 pockets covering the board, matching Sakura's floor((x − 8) / 15) clamped to 0..6", () => {

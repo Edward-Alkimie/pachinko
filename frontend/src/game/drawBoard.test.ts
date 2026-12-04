@@ -13,7 +13,7 @@ describe('boardPixelSize', () => {
   })
 })
 
-describe('drawBoard (machine pachinko-v0.2.0)', () => {
+describe('drawBoard (machine pachinko-v0.3.0)', () => {
   it('draws every pin and kicker exactly where the physics puts it, at its radius', () => {
     const f = fakeContext()
     drawBoard(f.ctx, DEFAULT_CONFIG, 4, PLAIN)

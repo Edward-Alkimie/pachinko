@@ -1,5 +1,5 @@
 /**
- * Machine configuration for `pachinko-v0.2.0`: the Sakura shrine board (docs/plans/sakura-board-design.md).
+ * Machine configuration for `pachinko-v0.3.0`: the Sakura shrine board (docs/plans/sakura-board-design.md).
  *
  * Units: 1 unit = 1 pixel of the board art (board.png, 120 × 200) and seconds. Coordinates: origin at the
  * top-left, x to the right, y DOWN (same as the canvas), so gravity is +y.
@@ -159,7 +159,7 @@ function sakuraPockets(): Pocket[] {
 }
 
 export const DEFAULT_CONFIG: MachineConfig = deepFreeze({
-  version: 'pachinko-v0.2.0',
+  version: 'pachinko-v0.3.0',
   board: BOARD,
   gravity: { x: 0, y: 700 },
   ball: { radius: L.ball_radius, density: 1, restitution: 0.45, friction: 0.1 },

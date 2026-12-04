@@ -19,7 +19,7 @@ beforeAll(async () => {
   b = runRound(SEED_B, 1n, DEFAULT_CONFIG)
 }, 60_000)
 
-describe('runRound (machine pachinko-v0.2.0)', () => {
+describe('runRound (machine pachinko-v0.3.0)', () => {
   it('returns one outcome per ball, each a pocket id or -1', () => {
     expect(a.outcomes).toHaveLength(timing.ballsPerRound)
     for (const o of a.outcomes) {
@@ -77,8 +77,8 @@ describe('runRound (machine pachinko-v0.2.0)', () => {
   it('matches the golden result (cross-platform fixture: must match in every browser, replay and verifier)', () => {
     expect({ hash: a.resultHash, endTick: a.endTick }).toMatchInlineSnapshot(`
       {
-        "endTick": 2027,
-        "hash": "1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66",
+        "endTick": 2137,
+        "hash": "c006a20ae2ed7d4384632e8cd2d140822bb1090561f30f38e2f131ec661a3da6",
       }
     `)
   })

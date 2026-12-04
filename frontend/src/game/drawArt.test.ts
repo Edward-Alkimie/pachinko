@@ -15,16 +15,10 @@ describe('drawArtBoard', () => {
     expect(f.values('imageSmoothingEnabled')).toContain(false)
   })
 
-  it('paints over the empty title plate at the top with the frame stripes', () => {
+  it('paints nothing over the art (the dome fills the top of board.png)', () => {
     const f = fakeContext()
     drawArtBoard(f.ctx, ART, DEFAULT_CONFIG, S)
-    const rects = f.named('fillRect').map((c) => c.args)
-    expect(rects[0]).toEqual([4 * S, 3 * S, 113 * S, 22 * S]) // the plate, filled with frame red
-    expect(f.values('fillStyle')).toEqual(['#d9452b', '#a8301e'])
-    // stripes: one dark pixel wherever (x + y) is a multiple of 9, as in the art around it
-    const stripes = rects.slice(1).map(([x, y]) => [Number(x) / S, Number(y) / S])
-    expect(stripes.every(([x, y]) => (x + y) % 9 === 0)).toBe(true)
-    expect(stripes).toContainEqual([6, 3])
+    expect(f.named('fillRect')).toEqual([])
   })
 })
 

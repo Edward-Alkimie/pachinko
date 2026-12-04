@@ -2,22 +2,23 @@
 
 Shared contract between frontend, physics-service, backend and verifier.
 
-## 1. Machine config (`physics/src/config.ts`, version `pachinko-v0.2.0`, the Sakura shrine board)
+## 1. Machine config (`physics/src/config.ts`, version `pachinko-v0.3.0`, the Sakura shrine board)
 - Units: 1 unit = 1 pixel of the board art (120 × 200), seconds. Origin top-left, **y points down**,
   gravity `(0, 700)`.
-- Geometry: `physics/src/sakuraLevel.ts`, a frozen copy of `sakura-pachinko/src/level.json`:
+- Geometry: `physics/src/sakuraLevel.ts`, a copy of `sakura-pachinko/src/level.json` with a taller dome (v0.3.0: a squared arch, superellipse exponent 2.6, over x 8..112 reaching y = 10; the branch walls lengthened to meet it):
   13 wall / rail polylines, 50 pins (incl. the 2 bell bodies), 2 kickers (restitution 1.3, combine Max),
   3 kinematic spinners (hub radius 1.5 + arm boxes), 2 push zones, 2 bell rings (display only).
 - Materials: ball radius 2, density 1, restitution 0.45, friction 0.1; walls and pins 0.45 / 0.1;
   spinners 0.5 / 0.2.
 - 7 pockets by x: `[0,23) [23,38) [38,53) [53,68) [68,83) [83,98) [98,120]`; a ball has landed when
   `y > exitY = 148`.
-- Launcher: x = 61 ± 20 (Sakura's spawn x ∈ [41, 81]), y = 37.5, horizontal speed within ± 30.
+- Launcher: x = 61 ± 20 (Sakura's spawn x ∈ [41, 81]), y = 26.5 (Sakura used 37.5), horizontal speed within ± 30.
 - Timing: 120 Hz, a ball every 18 ticks, 100 balls, `maxTicks` = 28 800 (240 s).
 - Nudge (anti-stuck): a ball slower than 3 units/s for 60 ticks in a row gets impulse
   `(±25, −20) · mass`, + when `(tick + ball_id)` is even.
 - `validateConfig` must return `[]`. Any value change ⇒ bump `version`.
-- v0.1.0 (the 48 × 64 pin grid) is retired: rounds played on it can no longer be replayed by this code.
+- v0.1.0 (the 48 × 64 pin grid) and v0.2.0 (Sakura's original round dome, top y = 28) are retired: rounds
+  played on them can no longer be replayed by this code.
 
 ## 2. Seed derivation (`physics/src/seed.ts`)
 - Seed: 32 bytes, written as 64 hex chars (optional `0x`). Real rounds: from `sui::random`.
@@ -44,8 +45,8 @@ Shared contract between frontend, physics-service, backend and verifier.
 - `resultHash = SHA-256(
     "PACHINKO-RESULT-V1" ‖ u16 BE len(version) ‖ version ‖ seed (32) ‖ u64 BE round_id
     ‖ u32 BE ball_count ‖ i16 BE outcome × ball_count)`, lowercase hex.
-- Golden fixture (v0.2.0): seed `000102…1e1f`, round 1 → `endTick 2027`,
-  hash `1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66`. Every platform must match.
+- Golden fixture (v0.3.0): seed `000102…1e1f`, round 1 → `endTick 2137`,
+  hash `c006a20ae2ed7d4384632e8cd2d140822bb1090561f30f38e2f131ec661a3da6`. Every platform must match.
 
 ## 4. Backend check
 Backend re-runs `runRound(seed)` with the same physics version and compares each

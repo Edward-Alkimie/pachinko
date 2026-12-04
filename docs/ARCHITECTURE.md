@@ -49,7 +49,7 @@ deployment House multipliers ─▶ payTableFor ─▶ pocketTiers / formatMulti
 App.tsx ─▶ <PachinkoCanvas config payTable> ─▶ size/DPR ─▶ drawBoard once into an offscreen layer
 ```
 
-Look only: the board is the same geometry the physics uses (machine `pachinko-v0.2.0`, the Sakura shrine
+Look only: the board is the same geometry the physics uses (machine `pachinko-v0.3.0`, the Sakura shrine
 board: `docs/plans/sakura-board-design.md`); colours in `game/theme.ts`.
 
 `validateConfig(config)` checks the config is playable (returns `[]` when valid).
@@ -258,7 +258,7 @@ The board is hidden on this view but stays mounted, so a round being played keep
 
 | Function | File | Input → Output | Used by | Status |
 |---|---|---|---|---|
-| `DEFAULT_CONFIG` | config.ts | — → `MachineConfig` (frozen): machine `pachinko-v0.2.0`, Sakura's board from sakuraLevel.ts | everything | ✅ |
+| `DEFAULT_CONFIG` | config.ts | — → `MachineConfig` (frozen): machine `pachinko-v0.3.0`, Sakura's board from sakuraLevel.ts | everything | ✅ |
 | `validateConfig` | config.ts | config → `string[]` problems | tests, (later) startup | ✅ |
 | `spinnerAngle` | config.ts | (spinner, tick, tickHz) → ω · tick · dt | runRound, drawSpinners | ✅ |
 | `ballsPerSecond` | config.ts | config → number | App, tests | ✅ |
@@ -285,7 +285,7 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `App` | App.tsx | Play / Verify / Activity views over one board (all stay mounted; `#verify/<round>` opens Verify, `#activity` Activity, where the board is hidden). Play: AuthPanel, Banzuke, OmikujiCard (left), OnchainPanel scroll + Board result (right), one round from `usePlayRound`, tray + 打つ handle under the cabinet. Verify: YourRounds (left), VerifyPanel scroll (right) with its own seed form; with no deployment, the replay form ("Advanced: replay any seed") + Board result. Board caption (simulated here from the seed; the operator must report it); Board result under both; passes {result, tick} and the deployment's pay table to the board, derives the tally; collects operator claims from the panels (`reportClaim`, keyed by seed + round) for the Board result. Sakura cabinet shell (`docs/plans/sakura-frontend.md`): title + 遊ぶ / 検証 / 活動 tabs, status lamp (round, state, balls landed), red topper with the 勝 WIN display (`liveScore` × pay table), cabinet body with lanterns around the board; view panels left, Board result right | ✅ |
 | `useStageScale` / `stageLayout` | hooks/useStageScale.ts | window size → layout: ≥ 1000 px wide, the 1920×1080 stage scaled by the tighter side; narrower, one stacked column at scale 1 | ✅ |
 | `PachinkoCanvas` | game/PachinkoCanvas.tsx | the machine: canvas (DPR), static board cached offscreen (redrawn once the pixel fonts load), then per frame glow, trails, balls, sparks, score displays; landing chimes + end fanfare; sound on/off switch; honours `prefers-reduced-motion` | ✅ |
-| `drawBoard` / `boardPixelSize` / `drawSpinners` | game/drawBoard.ts | paints machine v0.2.0 in board units × scale (plain Sakura palette until the art step): navy face, polyline walls and rails, gold pins, red kickers, bell rings, push zones, pocket bands at exitY with 小/中/大 + multiplier labels; `drawSpinners` turns each spinner to `spinnerAngle` every frame; every position from the physics config | ✅ |
+| `drawBoard` / `boardPixelSize` / `drawSpinners` | game/drawBoard.ts | paints machine v0.3.0 in board units × scale (plain Sakura palette until the art step): navy face, polyline walls and rails, gold pins, red kickers, bell rings, push zones, pocket bands at exitY with 小/中/大 + multiplier labels; `drawSpinners` turns each spinner to `spinnerAngle` every frame; every position from the physics config | ✅ |
 | `drawBalls` | game/drawBoard.ts | paints the balls of one frame on top (cream pixel ball, ink rim, glint) | ✅ |
 | `payTableFor` / `pocketTiers` / `tierOf` / `formatMultiplier` | game/payTable.ts | deployment House multipliers → per-pocket tier and label (display only; the contract pays) | ✅ |
 | `landingEvents` / `pocketGlow` / `particlesFor` / `trailFor` / `landedBetween` / `liveScore` | game/effects.ts | pure effect state from {result, tick}: recent landings, glow, deterministic sparks, trails, balls landed + winnings (contract payout rule) | ✅ |

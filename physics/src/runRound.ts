@@ -1,5 +1,5 @@
 /**
- * runRound: simulates one full round on machine `pachinko-v0.2.0` (the Sakura shrine board) and returns
+ * runRound: simulates one full round on machine `pachinko-v0.3.0` (the Sakura shrine board) and returns
  * where every ball landed. Ported from sakura-pachinko/src/sim.ts (docs/plans/sakura-board-design.md).
  *
  * Tick loop (fixed order, so every platform does exactly the same thing):

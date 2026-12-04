@@ -25,26 +25,9 @@ const LCD = { y: 169, width: 38, height: 24, left: 8, right: 74 }
 const LABEL_Y = 158
 const BANNER = { x: 28, y: 39, width: 64, height: 7.5 }
 
-/** The empty title plate at the top of board.png (art px, end-exclusive); covered with frame stripes. */
-const TITLE_PLATE = { x0: 4, y0: 3, x1: 117, y1: 25 }
-const FRAME_RED = '#d9452b'
-const FRAME_STRIPE = '#a8301e'
-
 export function drawArtBoard(ctx: CanvasRenderingContext2D, art: BoardArt, config: MachineConfig, scale: number) {
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(art.board, 0, 0, config.board.width * scale, config.board.height * scale)
-
-  // Repaint the title plate as plain frame: red, with a dark stripe pixel wherever (x + y) % 9 == 0,
-  // which continues the diagonal stripes of the art around it.
-  const { x0, y0, x1, y1 } = TITLE_PLATE
-  ctx.fillStyle = FRAME_RED
-  ctx.fillRect(x0 * scale, y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale)
-  ctx.fillStyle = FRAME_STRIPE
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      if ((x + y) % 9 === 0) ctx.fillRect(x * scale, y * scale, scale, scale)
-    }
-  }
 }
 
 /** Each spinner's sprite, centred on it and turned to ω · tick · dt (the physics angle). */

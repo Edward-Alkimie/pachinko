@@ -1,5 +1,5 @@
 /**
- * Paints machine pachinko-v0.2.0 (the Sakura shrine board) and the moving balls. Pure drawing over a 2D
+ * Paints machine pachinko-v0.3.0 (the Sakura shrine board) and the moving balls. Pure drawing over a 2D
  * context, in the machine's own units (1 unit = 1 art pixel), scaled by `scale`. Every wall, pin, kicker,
  * spinner and pocket comes from @pachinko/physics, so what you see is exactly what the simulation uses.
  * A plain drawing in the Sakura palette (colours and fonts: ./theme.ts); the art comes in a later step.

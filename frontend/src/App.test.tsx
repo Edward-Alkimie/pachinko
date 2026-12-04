@@ -131,7 +131,7 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Round'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replay seed' }))
     // docs/SPEC.md §3 golden fixture: the Verify scroll shows the board's hash once the balls land.
-    const golden = '1c212bad143760cc383eb0ce61b7916ca267e17c161056f04120c517d9e4fc66'
+    const golden = 'c006a20ae2ed7d4384632e8cd2d140822bb1090561f30f38e2f131ec661a3da6'
     expect(await screen.findByTitle(golden, undefined, { timeout: 30_000 })).toBeTruthy()
     expect(screen.getByTitle(seed)).toBeTruthy()
     // A pasted seed proves only check 2 (replayed in your browser).

@@ -1,14 +1,16 @@
 /**
- * Sakura Shrine board geometry for machine pachinko-v0.2.0, copied unchanged from
- * sakura-pachinko/src/level.json (1 unit = 1 pixel of board.png, 120 × 200, y down).
- * Part of the machine: any change here is a new machine version. Generated; do not edit by hand.
+ * Sakura Shrine board geometry for machine pachinko-v0.3.0: sakura-pachinko/src/level.json (1 unit = 1 pixel
+ * of board.png, 120 × 200, y down), except: the dome is raised over the old title plate to a squared arch
+ * (superellipse, exponent 2.6, x 8..112, top y = 10), the two branch walls are lengthened to meet it, and the
+ * balls spawn higher (y = 26.5, was 37.5).
+ * Part of the machine: any change here is a new machine version.
  */
 export const SAKURA_LEVEL = {
  "name": "Sakura Shrine",
  "units": "1 art pixel = 1 unit, y down",
  "ball_radius": 2,
  "spawn": {
-  "y": 37.5,
+  "y": 26.5,
   "x_min": 41,
   "x_max": 81
  },
@@ -32,80 +34,164 @@ export const SAKURA_LEVEL = {
      80
     ],
     [
-     8.0,
-     80.0
+     8.1,
+     70.1
     ],
     [
-     8.8,
-     71.0
+     8.5,
+     63.2
+    ],
+    [
+     9.1,
+     57.1
+    ],
+    [
+     10,
+     51.6
     ],
     [
      11.1,
-     62.2
+     46.6
     ],
     [
-     15.0,
-     54.0
+     12.4,
+     41.9
+    ],
+    [
+     14,
+     37.5
+    ],
+    [
+     15.8,
+     33.5
+    ],
+    [
+     17.9,
+     29.8
     ],
     [
      20.2,
-     46.6
+     26.4
     ],
     [
-     26.6,
-     40.2
+     22.7,
+     23.3
     ],
     [
-     34.0,
-     35.0
+     25.4,
+     20.5
     ],
     [
-     42.2,
-     31.1
+     28.4,
+     18.1
     ],
     [
-     51.0,
-     28.8
+     31.7,
+     15.9
     ],
     [
-     60.0,
-     28.0
+     35.2,
+     14.1
     ],
     [
-     69.0,
-     28.8
+     38.9,
+     12.7
     ],
     [
-     77.8,
-     31.1
+     43,
+     11.5
     ],
     [
-     86.0,
-     35.0
+     47.5,
+     10.7
     ],
     [
-     93.4,
-     40.2
+     52.7,
+     10.2
+    ],
+    [
+     60,
+     10
+    ],
+    [
+     67.3,
+     10.2
+    ],
+    [
+     72.5,
+     10.7
+    ],
+    [
+     77,
+     11.5
+    ],
+    [
+     81.1,
+     12.7
+    ],
+    [
+     84.8,
+     14.1
+    ],
+    [
+     88.3,
+     15.9
+    ],
+    [
+     91.6,
+     18.1
+    ],
+    [
+     94.6,
+     20.5
+    ],
+    [
+     97.3,
+     23.3
     ],
     [
      99.8,
-     46.6
+     26.4
     ],
     [
-     105.0,
-     54.0
+     102.1,
+     29.8
+    ],
+    [
+     104.2,
+     33.5
+    ],
+    [
+     106,
+     37.5
+    ],
+    [
+     107.6,
+     41.9
     ],
     [
      108.9,
-     62.2
+     46.6
     ],
     [
-     111.2,
-     71.0
+     110,
+     51.6
     ],
     [
-     112.0,
-     80.0
+     110.9,
+     57.1
+    ],
+    [
+     111.5,
+     63.2
+    ],
+    [
+     111.9,
+     70.1
+    ],
+    [
+     112,
+     80
     ],
     [
      113,
@@ -122,8 +208,8 @@ export const SAKURA_LEVEL = {
    "s": "poly",
    "pts": [
     [
-     17,
-     52
+     10.2,
+     49.1
     ],
     [
      36,
@@ -136,8 +222,8 @@ export const SAKURA_LEVEL = {
    "s": "poly",
    "pts": [
     [
-     103,
-     52
+     109.8,
+     49.1
     ],
     [
      84,
@@ -683,13 +769,13 @@ export const SAKURA_LEVEL = {
    "cy": 86,
    "arm_length": 7,
    "arms": 3,
-   "omega": 4.0,
+   "omega": 4,
    "sprite": "taiko",
    "arm_colliders": [
     {
      "cx": 3.5,
-     "cy": 0.0,
-     "angle": 0.0,
+     "cy": 0,
+     "angle": 0,
      "half_len": 3.5,
      "half_w": 0.4
     },
@@ -715,13 +801,13 @@ export const SAKURA_LEVEL = {
    "cy": 104,
    "arm_length": 6.5,
    "arms": 3,
-   "omega": -3.0,
+   "omega": -3,
    "sprite": "pinwheel",
    "arm_colliders": [
     {
      "cx": 3.25,
-     "cy": 0.0,
-     "angle": 0.0,
+     "cy": 0,
+     "angle": 0,
      "half_len": 3.25,
      "half_w": 0.4
     },
@@ -747,13 +833,13 @@ export const SAKURA_LEVEL = {
    "cy": 104,
    "arm_length": 6.5,
    "arms": 3,
-   "omega": 3.0,
+   "omega": 3,
    "sprite": "pinwheel",
    "arm_colliders": [
     {
      "cx": 3.25,
-     "cy": 0.0,
-     "angle": 0.0,
+     "cy": 0,
+     "angle": 0,
      "half_len": 3.25,
      "half_w": 0.4
     },
