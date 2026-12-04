@@ -6,6 +6,7 @@
  * (boardArtAlignment.test.ts), so every sprite sits where the simulation puts it.
  */
 import { spinnerAngle, type BallPosition, type MachineConfig } from '@pachinko/physics'
+import { CHANCE_RINGS } from './bells'
 import { FONT_DIGITS, FONT_JP } from './theme'
 
 export interface BoardArt {
@@ -81,10 +82,12 @@ export interface ArtOverlay {
 
 /** What sakura-pachinko layers over the art: bell lamps, pocket labels, the two LCDs and the CHANCE banner. */
 export function drawArtOverlay(ctx: CanvasRenderingContext2D, config: MachineConfig, scale: number, o: ArtOverlay) {
-  const lit = Math.min(3, o.bellRings)
+  const rings = Math.min(CHANCE_RINGS, o.bellRings)
+  // Lamps lit per bell: all 3 only at CHANCE_RINGS (one more about every third of the way).
+  const lit = Math.floor((rings * 3) / CHANCE_RINGS)
   ctx.save()
 
-  // Bell lamps: 3 above each bell, lit one by one as the bells ring.
+  // Bell lamps: 3 above each bell, filling up as the rings add up.
   for (const bell of config.bells) {
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = i < lit ? LAMP_LIT : LAMP_OFF
@@ -104,7 +107,7 @@ export function drawArtOverlay(ctx: CanvasRenderingContext2D, config: MachineCon
     ctx.fillText(o.multipliers ? o.multipliers[k] : `#${k}`, x * scale, LABEL_Y * scale)
   })
 
-  // The two LCDs painted in the art: 入 IN (balls landed) and 鈴 BELLS (rings, out of 3).
+  // The two LCDs painted in the art: 入 IN (balls landed) and 鈴 BELLS (rings, out of CHANCE_RINGS).
   const lcd = (left: number, label: string, value: string) => {
     const x = (left + LCD.width / 2) * scale
     ctx.fillStyle = '#c9a878'
@@ -115,10 +118,10 @@ export function drawArtOverlay(ctx: CanvasRenderingContext2D, config: MachineCon
     ctx.fillText(value, x, (LCD.y + 15.5) * scale)
   }
   lcd(LCD.left, '入 IN', String(o.landed))
-  lcd(LCD.right, '鈴 BELLS', `${lit}/3`)
+  lcd(LCD.right, '鈴 BELLS', `${rings}/${CHANCE_RINGS}`)
 
-  // 大当たり CHANCE! once all three bells are lit.
-  if (lit === 3) {
+  // 大当たり CHANCE! once the bells have rung CHANCE_RINGS times.
+  if (rings === CHANCE_RINGS) {
     const { x, y, width, height } = BANNER
     ctx.fillStyle = '#1a1414'
     ctx.fillRect(x * scale - 3, y * scale - 3, width * scale + 6, height * scale + 10)

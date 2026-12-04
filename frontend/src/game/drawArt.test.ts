@@ -51,10 +51,10 @@ describe('drawArtBalls', () => {
 describe('drawArtOverlay', () => {
   const base = { landed: 42, bellRings: 0, multipliers: null as readonly string[] | null }
 
-  it('shows 入 IN with the balls landed and 鈴 BELLS out of 3 in the LCD frames', () => {
+  it('shows 入 IN with the balls landed and 鈴 BELLS out of 10 in the LCD frames', () => {
     const f = fakeContext()
     drawArtOverlay(f.ctx, DEFAULT_CONFIG, S, { ...base, bellRings: 2 })
-    expect(f.texts()).toEqual(expect.arrayContaining(['入 IN', '42', '鈴 BELLS', '2/3']))
+    expect(f.texts()).toEqual(expect.arrayContaining(['入 IN', '42', '鈴 BELLS', '2/10']))
   })
 
   it('labels each pocket with its multiplier (pocket number without a pay table)', () => {
@@ -66,17 +66,21 @@ describe('drawArtOverlay', () => {
     expect(g.texts().filter((t) => t.startsWith('#'))).toHaveLength(7)
   })
 
-  it('lights the bell lamps one by one, and shows 大当たり CHANCE! at 3 bells', () => {
+  it('fills the bell lamps as rings add up, and shows 大当たり CHANCE! only at 10 rings', () => {
     const lamps = (rings: number) => {
       const f = fakeContext()
       drawArtOverlay(f.ctx, DEFAULT_CONFIG, S, { ...base, bellRings: rings })
       return { lit: f.values('fillStyle').filter((v) => v === '#ffd23f').length, texts: f.texts() }
     }
+    const bells = DEFAULT_CONFIG.bells.length
     expect(lamps(0).lit).toBe(0)
-    expect(lamps(2).lit).toBe(2 * DEFAULT_CONFIG.bells.length)
-    expect(lamps(2).texts).not.toContain('大当たり CHANCE!')
-    expect(lamps(5).lit).toBe(3 * DEFAULT_CONFIG.bells.length)
-    expect(lamps(5).texts).toContain('大当たり CHANCE!')
-    expect(lamps(5).texts).toContain('3/3')
+    expect(lamps(3).lit).toBe(0)
+    expect(lamps(4).lit).toBe(1 * bells)
+    expect(lamps(7).lit).toBe(2 * bells)
+    expect(lamps(9).lit).toBe(2 * bells)
+    expect(lamps(9).texts).not.toContain('大当たり CHANCE!')
+    expect(lamps(10).lit).toBe(3 * bells)
+    expect(lamps(10).texts).toContain('大当たり CHANCE!')
+    expect(lamps(14).texts).toContain('10/10')
   })
 })

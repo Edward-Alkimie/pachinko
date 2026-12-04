@@ -3,7 +3,8 @@
  *
  *   static layer   drawBoard → offscreen canvas, redrawn only when size / pay table / fonts change
  *   every frame    copy static layer → pocket glow → trails → balls → sparks → score displays
- *   sounds         a chime for each ball that landed since the last frame, a fanfare at the end
+ *   sounds         a chime for each ball that landed since the last frame, a random Japanese tune at 大当たり CHANCE!,
+ *                  a fanfare at the end
  *
  * Everything comes from the round's result and the current tick (see ./effects.ts), so the effects
  * replay exactly with the round; nothing here affects the physics or the result.
@@ -11,14 +12,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { MachineConfig, RoundResult } from '@pachinko/physics'
 import { RECORD_EVERY } from '../hooks/useRound'
-import { bellRingTimeline } from './bells'
+import { bellRingTimeline, reachedChance } from './bells'
+import { pickChanceTune } from './tunes'
 import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtSpinners, type BoardArt } from './drawArt'
 import { boardPixelSize, drawBalls, drawBoard, drawSpinners, type PocketLabels } from './drawBoard'
 import { drawParticles, drawPocketGlow, drawScoreDisplays, drawTrails } from './drawEffects'
 import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trailFor } from './effects'
 import { frameIndexAt } from './playback'
 import { formatMultiplier, pocketTiers, type PayTable } from './payTable'
-import { installAudioUnlock, isMuted, playFanfare, playLanding, setMuted, subscribeMuted, unlockAudio } from './sound'
+import { installAudioUnlock, isMuted, playFanfare, playChanceTune, playLanding, setMuted, subscribeMuted, unlockAudio } from './sound'
 import { BOARD_COLORS, FONT_DIGITS, FONT_JP } from './theme'
 
 interface Props {
@@ -217,7 +219,8 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable))
   }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion, fontsReady, art, bellTimeline])
 
-  // Sounds: chimes for balls that landed since the previous frame, a fanfare once all are down.
+  // Sounds: chimes for balls that landed since the previous frame, a random Japanese tune when the bells reach CHANCE,
+  // a fanfare once all are down.
   const heard = useRef<{ result: RoundResult | null; tick: number }>({ result: null, tick: 0 })
   useEffect(() => {
     const previous = heard.current
@@ -229,10 +232,15 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
         const pocket = result.outcomes[ballId]
         playLanding(pocket, labels.tiers[pocket])
       })
+    const ringsAt = (t: number) => {
+      const i = frameIndexAt(t, RECORD_EVERY, result.frames.length)
+      return i >= 0 ? (bellTimeline[i] ?? 0) : 0
+    }
+    if (reachedChance(ringsAt(previous.tick), ringsAt(tick))) playChanceTune(pickChanceTune())
     if (previous.tick < result.endTick && tick >= result.endTick) {
       playFanfare(result.outcomes.some((pocket) => pocket >= 0 && labels.tiers[pocket] === 'large'))
     }
-  }, [result, tick, labels])
+  }, [result, tick, labels, bellTimeline])
 
   return (
     <div className="machine">

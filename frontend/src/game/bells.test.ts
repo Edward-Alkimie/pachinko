@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG, type Frame } from '@pachinko/physics'
-import { bellRingTimeline } from './bells'
+import { bellRingTimeline, CHANCE_RINGS, reachedChance } from './bells'
 
 const [bellA, bellB] = DEFAULT_CONFIG.bells
 const r = DEFAULT_CONFIG.ball.radius
@@ -22,5 +22,13 @@ describe('bellRingTimeline (display only, like sakura-pachinko bellRings)', () =
   it('is zero without frames or bells', () => {
     expect(bellRingTimeline([], DEFAULT_CONFIG)).toEqual([])
     expect(bellRingTimeline([at(2, [{ id: 0, x: bellA.x, y: bellA.y }])], { ...DEFAULT_CONFIG, bells: [] })).toEqual([0])
+  })
+
+  it('cues the CHANCE tune once, when the rings reach 10', () => {
+    expect(CHANCE_RINGS).toBe(10)
+    expect(reachedChance(8, 9)).toBe(false)
+    expect(reachedChance(9, 10)).toBe(true)
+    expect(reachedChance(7, 12)).toBe(true) // a jump within one animation frame still counts
+    expect(reachedChance(10, 11)).toBe(false) // already past: no second tune
   })
 })
