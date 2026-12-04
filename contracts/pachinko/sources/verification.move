@@ -3,7 +3,8 @@
 ///   submit_result (operator bond, hash checked) → challenge window (sui::clock)
 ///     ├─ no challenge, window over → finalize: pay player, return operator bond
 ///     └─ challenge (challenger bond) → select_committee (sui::random, separate tx) → vote × 3
-///          ├─ 2 matching votes → settled by the committee (§11.3 rewards and slashing)
+///          ├─ 2 matching votes → settle_dispute (separate tx, by the operator; anyone after the
+///          │    vote deadline): the committee's verdict (§11.3 rewards and slashing)
 ///          └─ vote deadline passes undecided → resolve_by_admin (fallback)
 ///
 /// The submitted result and the dispute are dynamic fields on the `Round`; the verifier pool
@@ -38,6 +39,8 @@ const EWindowClosed: u64 = 6;
 const EWindowOpen: u64 = 7;
 const EHouseInsolvent: u64 = 8;
 const ENoDispute: u64 = 9;
+const ENotDecided: u64 = 10;
+const EOperatorsTurn: u64 = 11;
 
 // === Constants ===
 
@@ -298,11 +301,11 @@ entry fun select_committee(
     });
 }
 
-/// A drawn verifier posts the outcomes it computed by re-running the round. The second vote with
-/// the same hash settles the round (CHALLENGED → FINALIZED, see `resolve`).
+/// A drawn verifier posts the outcomes it computed by re-running the round. It only records the
+/// vote: two votes with the same hash decide, and `settle_dispute` then pays everyone.
 public fun vote(
     round: &mut Round,
-    house: &mut House,
+    house: &House,
     outcomes: vector<u16>,
     clock: &Clock,
     ctx: &mut TxContext,
@@ -310,8 +313,33 @@ public fun vote(
     assert_valid_outcomes(house, &outcomes);
     let result_hash = round_result_hash(round, &outcomes);
     event::emit(Voted { round: object::id(round), round_id: round.round_id(), voter: ctx.sender(), result_hash });
-    let decided = dispute_mut(round).record_vote(ctx.sender(), result_hash, clock.timestamp_ms());
-    if (decided) resolve(round, house, outcomes, true, ctx);
+    dispute_mut(round).record_vote(ctx.sender(), result_hash, clock.timestamp_ms());
+    // Outcomes valid only for another house could win the vote and then never settle.
+    assert_round_house(round, house);
+}
+
+/// Settles a dispute the committee has decided (CHALLENGED → FINALIZED, see `resolve`). `outcomes`
+/// are the ones it voted for (checked by hash, so voters don't pay to store them).
+///
+/// Separate from `vote` so that every verifier pays about the same gas: Sui's storage refund goes to
+/// whoever sends the settlement. Until the vote deadline that is only the round's operator (a voter
+/// can't append this to its own vote); from then on anyone, so an operator that lost can't block it.
+public fun settle_dispute(
+    round: &mut Round,
+    house: &mut House,
+    outcomes: vector<u16>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    let result_hash = round_result_hash(round, &outcomes);
+    let dispute = dispute(round);
+    assert!(dispute.has_quorum(&result_hash), ENotDecided);
+    let submission: &Submission = df::borrow(round.uid(), SubmissionKey());
+    assert!(
+        ctx.sender() == submission.operator || clock.timestamp_ms() >= dispute.deadline_ms(),
+        EOperatorsTurn,
+    );
+    resolve(round, house, outcomes, true, ctx);
 }
 
 /// After an unchallenged window: pays the player from the submitted outcomes and returns
@@ -338,7 +366,7 @@ public fun resolve_by_admin(
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
-    dispute_mut(round).assert_voting_closed(clock.timestamp_ms());
+    dispute(round).assert_fallback_allowed(clock.timestamp_ms());
     resolve(round, house, correct_outcomes, false, ctx);
 }
 

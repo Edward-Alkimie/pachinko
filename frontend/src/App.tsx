@@ -149,7 +149,7 @@ function App() {
       <main
         className="stage"
         data-view={route.view}
-        style={layout.mode === 'stage' ? { transform: `scale(${layout.scale})` } : undefined}
+        style={layout.mode === 'stage' ? { transform: `translate(-50%, -50%) scale(${layout.scale})` } : undefined}
       >
         <header className="title">
           <div className="kana" lang="ja">

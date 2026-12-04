@@ -174,10 +174,12 @@ public fun finalize(round: &mut Round, house: &mut House, clock: &Clock, ctx: &m
                                                                                          // SUBMITTED → FINALIZED, now ≥ deadline_ms
 entry fun select_committee(round: &mut Round, house: &mut House, r: &Random, clock: &Clock,
     ctx: &mut TxContext)                                                                 // CHALLENGED: draws 3 verifiers (separate tx)
-public fun vote(round: &mut Round, house: &mut House, outcomes: vector<u16>, clock: &Clock,
-    ctx: &mut TxContext)                                                                 // drawn verifier; 2nd matching vote → FINALIZED
+public fun vote(round: &mut Round, house: &House, outcomes: vector<u16>, clock: &Clock,
+    ctx: &mut TxContext)                                                                 // drawn verifier; 2 matching votes decide
+public fun settle_dispute(round: &mut Round, house: &mut House, outcomes: vector<u16>, clock: &Clock,
+    ctx: &mut TxContext)                                                                 // decided → FINALIZED; operator only until the vote deadline
 public fun resolve_by_admin(_: &AdminCap, round: &mut Round, house: &mut House,
-    correct_outcomes: vector<u16>, clock: &Clock, ctx: &mut TxContext)                  // fallback after the vote deadline → FINALIZED
+    correct_outcomes: vector<u16>, clock: &Clock, ctx: &mut TxContext)                  // undecided after the vote deadline → FINALIZED
 public fun join_pool(house: &mut House, stake: Coin<SUI>, ctx: &mut TxContext)       // exact verifier stake
 public fun leave_pool(house: &mut House, ctx: &mut TxContext): Coin<SUI>             // not while drawn for an open dispute
 public fun result_hash(config_version: &String, seed: &vector<u8>, round_id: u64, outcomes: &vector<u16>): vector<u8>
@@ -205,7 +207,7 @@ Finalized       { round: ID, round_id: u64, player: address, payout: u64, result
 ```
 Aborts: `EInvalidHouseConfig` (0), `EWrongBallCount` (1), `EInvalidOutcome` (2), `EHashMismatch` (3),
 `EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), `EHouseInsolvent` (8),
-`ENoDispute` (9). Wrong status aborts with the `round` errors (§7.1).
+`ENoDispute` (9), `ENotDecided` (10), `EOperatorsTurn` (11). Wrong status aborts with the `round` errors (§7.1).
 
 `committee` events (the verifier pool):
 ```move
@@ -215,7 +217,7 @@ VerifierSlashed { verifier: address, amount: u64 }
 ```
 `committee` aborts: `EWrongStake` (0), `EAlreadyMember` (1), `ENotMember` (2), `EOpenDuties` (3),
 `ENotEnoughVerifiers` (4), `ECommitteeAlreadyDrawn` (5), `ENotInCommittee` (6), `EAlreadyVoted` (7),
-`EVotingClosed` (8), `EVotingOpen` (9).
+`EVotingClosed` (8), `EVotingOpen` (9), `EAlreadyDecided` (10).
 
 ### 7.3 Shared chain code (`chain/`, `@pachinko/chain`) and the deployment file
 Everything that talks to the contracts imports this package (scripts, operator, frontend, verifier).
@@ -230,10 +232,10 @@ Everything that talks to the contracts imports this package (scripts, operator, 
   - **Reading:** `parseDeployment` (browser-safe) checks the shape. In Node, `@pachinko/chain/node` has `deploymentName`,
     `loadDeployment(name?)`, `saveDeployment` and `deploymentNames`.
 - Transaction builders return an unsigned `Transaction`: `createRoundTx`, `drawSeedTx`, `refundUnsubmittedTx`,
-  `submitResultTx`, `challengeTx`, `selectCommitteeTx`, `voteTx`, `resolveByAdminTx`, `finalizeTx`, `joinPoolTx`,
+  `submitResultTx`, `challengeTx`, `selectCommitteeTx`, `voteTx`, `settleDisputeTx`, `resolveByAdminTx`, `finalizeTx`, `joinPoolTx`,
   `leavePoolTx`, `setUpHouseTx`, `fundHouseTx`. Bonds and the verifier stake are split from gas using the deployment's amounts.
 - Reads: `fetchRound` → `RoundView` (`seed` is `null` until drawn; `submitDeadlineMs`), `fetchSubmission` → `SubmissionView`
-  (from SUBMITTED on), `fetchDispute` → `DisputeView` (committee, votes, deadline; only while CHALLENGED),
+  (from SUBMITTED on), `fetchDispute` → `DisputeView` (committee, votes, deadline; only while CHALLENGED; `decidedHash(votes)` → the winning hash or `null`),
   `fetchPoolMembers` → addresses in the House's verifier pool, `RoundStatus`
   (§7.1 values). Events: BCS layouts + `eventType(packageId, name)` (module: `round`, `verification` or `committee`).
 - Outcomes: `toOnchainOutcomes` / `fromOnchainOutcomes` (`-1` ↔ `0xFFFF`).

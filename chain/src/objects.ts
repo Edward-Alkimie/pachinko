@@ -95,6 +95,16 @@ export interface DisputeView {
   readonly votes: { readonly voter: string; readonly resultHash: Uint8Array }[]
 }
 
+/** Matching votes that decide a dispute (`QUORUM` in committee.move). */
+const VOTE_QUORUM = 2
+
+/** The result hash enough votes agree on, or `null` while the dispute is undecided. */
+export function decidedHash(votes: DisputeView['votes']): Uint8Array | null {
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i])
+  const winner = votes.find((v) => votes.filter((w) => same(w.resultHash, v.resultHash)).length >= VOTE_QUORUM)
+  return winner?.resultHash ?? null
+}
+
 export function parseRound(content: Uint8Array): RoundView {
   const r = RoundBcs.parse(content)
   return {

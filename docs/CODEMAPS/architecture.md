@@ -30,17 +30,17 @@ create_round ─▶ BET_LOCKED(0) ─draw_seed (sui::random)─▶ SEEDED(1)
   SEEDED ─refund_unsubmitted (after submit window)───▶ REFUNDED(5)
   SUBMITTED ─finalize (window over)──────────────────▶ FINALIZED(4)
   SUBMITTED ─challenge (challenger bond)─▶ CHALLENGED(3)
-     └ select_committee (random 3) → vote ×2 match ─▶ FINALIZED
-     └ vote deadline passes → resolve_by_admin ─────▶ FINALIZED
+     └ select_committee (random 3) → vote ×2 match → settle_dispute ─▶ FINALIZED
+     └ vote deadline passes undecided → resolve_by_admin ─────▶ FINALIZED
 ```
 
 ## Who does what
 | Actor | Runs | Signs |
 |---|---|---|
 | Player | browser / `bet:testnet` | create_round, challenge, refund |
-| Operator | `npm run operator` | draw_seed, submit_result, finalize |
+| Operator | `npm run operator` | draw_seed, submit_result, finalize, select_committee, settle_dispute |
 | Arbiter (AdminCap) | same process when key holds AdminCap | resolve_by_admin |
-| Verifiers | `npm run verifier` | select_committee, vote |
+| Verifiers | `npm run verifier` | vote (select_committee / settle_dispute if the operator hasn't in time) |
 | Admin | `deploy:testnet` | publish, create_house, fund_house |
 
 ## Trust model

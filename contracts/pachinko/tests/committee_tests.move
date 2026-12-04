@@ -32,21 +32,28 @@ fun disputes_settle_after_a_shared_verifier_was_slashed_elsewhere() {
     let right = b"right";
 
     // First: drawn[1] votes against the majority and is slashed out of the pool.
-    assert!(!first.record_vote(drawn[0], right, 0));
-    assert!(!first.record_vote(drawn[1], b"wrong", 0));
-    assert!(first.record_vote(drawn[2], right, 0));
+    first.record_vote(drawn[0], right, 0);
+    assert!(!first.is_decided());
+    first.record_vote(drawn[1], b"wrong", 0);
+    assert!(!first.is_decided());
+    first.record_vote(drawn[2], right, 0);
+    assert!(first.is_decided());
     first.settle(&mut pool, &right, true, balance::zero(), scenario.ctx()).destroy_for_testing();
     assert!(!pool.members().contains(&drawn[1]));
 
     // Second: settles although drawn[1], still listed, is no longer in the pool.
-    assert!(!second.record_vote(drawn[0], right, 0));
-    assert!(second.record_vote(drawn[2], right, 0));
+    second.record_vote(drawn[0], right, 0);
+    assert!(!second.is_decided());
+    second.record_vote(drawn[2], right, 0);
+    assert!(second.is_decided());
     second.settle(&mut pool, &right, true, balance::zero(), scenario.ctx()).destroy_for_testing();
 
     // Third: drawn[1] has rejoined with no duties; freeing it from this old dispute must not underflow.
     pool.join(drawn[1], balance::create_for_testing<SUI>(STAKE));
-    assert!(!third.record_vote(drawn[0], right, 0));
-    assert!(third.record_vote(drawn[2], right, 0));
+    third.record_vote(drawn[0], right, 0);
+    assert!(!third.is_decided());
+    third.record_vote(drawn[2], right, 0);
+    assert!(third.is_decided());
     third.settle(&mut pool, &right, true, balance::zero(), scenario.ctx()).destroy_for_testing();
 
     // Everyone is free to leave with their stake.

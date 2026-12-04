@@ -189,9 +189,21 @@ fun select_committee(scenario: &mut Scenario): vector<address> {
 fun vote(scenario: &mut Scenario, voter: address, outcomes: vector<u16>) {
     scenario.next_tx(voter);
     let mut round = scenario.take_shared<Round>();
+    let house = scenario.take_shared<House>();
+    let clock = scenario.take_shared<Clock>();
+    verification::vote(&mut round, &house, outcomes, &clock, scenario.ctx());
+    ts::return_shared(clock);
+    ts::return_shared(house);
+    ts::return_shared(round);
+}
+
+/// `who` settles the decided dispute with `outcomes`.
+fun settle_dispute(scenario: &mut Scenario, who: address, outcomes: vector<u16>) {
+    scenario.next_tx(who);
+    let mut round = scenario.take_shared<Round>();
     let mut house = scenario.take_shared<House>();
     let clock = scenario.take_shared<Clock>();
-    verification::vote(&mut round, &mut house, outcomes, &clock, scenario.ctx());
+    verification::settle_dispute(&mut round, &mut house, outcomes, &clock, scenario.ctx());
     ts::return_shared(clock);
     ts::return_shared(house);
     ts::return_shared(round);
@@ -469,6 +481,7 @@ fun committee_catches_forged_result() {
     assert_eq!(drawn.length(), 3);
     vote(&mut scenario, drawn[0], honest_outcomes());
     vote(&mut scenario, drawn[1], honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
 
     assert_settled_honestly(&mut scenario);
     // Challenger: own bond + half the operator's. Voters split the other half.
@@ -483,6 +496,7 @@ fun committee_upholds_honest_result_against_false_challenge() {
     let (mut scenario, drawn) = challenged_with_committee(honest_outcomes());
     vote(&mut scenario, drawn[0], honest_outcomes());
     vote(&mut scenario, drawn[2], honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
 
     assert_settled_honestly(&mut scenario);
     assert_received(&mut scenario, OPERATOR, OPERATOR_BOND + CHALLENGER_BOND / 2);
@@ -497,6 +511,7 @@ fun minority_voter_is_slashed_and_majority_shares_its_stake() {
     vote(&mut scenario, drawn[0], honest_outcomes());
     vote(&mut scenario, drawn[1], forged_outcomes()); // wrong
     vote(&mut scenario, drawn[2], honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
 
     assert_settled_honestly(&mut scenario);
     // The wrong voter gets half its stake back and leaves the pool.
@@ -530,6 +545,7 @@ fun verifiers_leave_with_their_stake_once_settled() {
     let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
     vote(&mut scenario, drawn[0], honest_outcomes());
     vote(&mut scenario, drawn[1], honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
 
     // drawn[2] never voted: freed, not slashed, so it can leave with its full stake.
     scenario.next_tx(drawn[2]);
@@ -538,6 +554,91 @@ fun verifiers_leave_with_their_stake_once_settled() {
     assert_eq!(stake.value(), VERIFIER_STAKE);
     stake.burn_for_testing();
     ts::return_shared(house);
+    scenario.end();
+}
+
+// === Committee: settlement is its own transaction ===
+
+#[test]
+fun deciding_vote_pays_nobody() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+
+    scenario.next_tx(drawn[1]);
+    assert!(!scenario.has_most_recent_for_sender<Coin<SUI>>());
+    let round = scenario.take_shared<Round>();
+    assert!(round.status() != FINALIZED);
+    assert!(verification::dispute(&round).is_decided());
+    ts::return_shared(round);
+    scenario.end();
+}
+
+#[test]
+fun anyone_settles_after_the_vote_deadline() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+    test_helpers::advance_clock(&mut scenario, VOTE_WINDOW_MS);
+    settle_dispute(&mut scenario, CHALLENGER, honest_outcomes());
+
+    assert_settled_honestly(&mut scenario);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = verification::EOperatorsTurn)]
+fun voter_settling_before_the_vote_deadline_aborts() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+    settle_dispute(&mut scenario, drawn[1], honest_outcomes());
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = verification::ENotDecided)]
+fun settling_before_two_votes_match_aborts() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], forged_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
+    scenario.end();
+}
+
+/// The losing operator can't settle with its own forged result.
+#[test, expected_failure(abort_code = verification::ENotDecided)]
+fun settling_with_other_outcomes_aborts() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, forged_outcomes());
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = verification::ENoDispute)]
+fun settling_twice_aborts() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
+    settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = committee::EAlreadyDecided)]
+fun voting_after_the_decision_aborts() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+    vote(&mut scenario, drawn[2], honest_outcomes());
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = committee::EAlreadyDecided)]
+fun admin_fallback_cannot_replace_the_committees_decision() {
+    let (mut scenario, drawn) = challenged_with_committee(forged_outcomes());
+    vote(&mut scenario, drawn[0], honest_outcomes());
+    vote(&mut scenario, drawn[1], honest_outcomes());
+    resolve(&mut scenario, forged_outcomes());
     scenario.end();
 }
 

@@ -42,7 +42,7 @@ create_round ──▶  draw_seed  ──▶    run runRound(seed) off-chain
                                                                 │
                                                      challenge (now < deadline)
                                                                 ▼
-                                                          CHALLENGED(3) ──2 matching votes / admin fallback──▶ FINALIZED(4)
+                                                          CHALLENGED(3) ──settle_dispute (2 matching votes) / admin fallback──▶ FINALIZED(4)
 
  SEEDED(1) ──refund_unsubmitted (now ≥ submit_deadline, no result)──▶ REFUNDED(5)
 ```
@@ -91,8 +91,9 @@ create_round ──▶  draw_seed  ──▶    run runRound(seed) off-chain
 | `submit_result(&OperatorCap, round, house, outcomes, result_hash, bond, clock, ctx)` | operator | SEEDED → SUBMITTED |
 | `challenge(round, house, bond, clock, ctx)` | anyone | SUBMITTED → CHALLENGED (opens the `Dispute`) |
 | `entry select_committee(round, house, r: &Random, clock, ctx)` (non-public) | anyone | CHALLENGED (draws 3 verifiers) |
-| `vote(round, house, outcomes, clock, ctx)` | drawn verifier | CHALLENGED → FINALIZED on the 2nd matching vote |
-| `resolve_by_admin(&AdminCap, round, house, correct_outcomes, clock, ctx)` | admin, after the vote deadline | CHALLENGED → FINALIZED |
+| `vote(round, house, outcomes, clock, ctx)` | drawn verifier | CHALLENGED (records the vote; 2 matching votes decide) |
+| `settle_dispute(round, house, outcomes, clock, ctx)` | the round's operator; anyone after the vote deadline | CHALLENGED → FINALIZED, once decided |
+| `resolve_by_admin(&AdminCap, round, house, correct_outcomes, clock, ctx)` | admin, after the vote deadline if undecided | CHALLENGED → FINALIZED |
 | `finalize(round, house, clock, ctx)` | anyone | SUBMITTED → FINALIZED |
 
 Checks in `submit_result`: `outcomes.length() == balls_per_round`, each outcome `< pockets` or `0xFFFF`,
@@ -139,7 +140,7 @@ round's `config_version`:
 | Step | Who | When | Does |
 |---|---|---|---|
 | 1. Detect | anyone: the player, or an optional watchdog | every submitted round, inside the challenge window | replays the public seed and compares its hash with the submitted one; on a mismatch, calls `challenge` with a bond |
-| 2. Resolve | a committee of 3 staked verifiers drawn at random (§11); the `AdminCap` arbiter only as fallback | only after a challenge | re-run the round and vote; 2 matching votes settle it (`resolve`); the dishonest side loses its bond |
+| 2. Resolve | a committee of 3 staked verifiers drawn at random (§11); the `AdminCap` arbiter only as fallback | only after a challenge | re-run the round and vote; 2 matching votes decide it and the operator settles (`settle_dispute`); the dishonest side loses its bond |
 
 Step 1 is needed: with no replay there is no challenge, and a forged result finalizes after the
 window. The player decides how to replay: the page (it already replays every round to draw it),
@@ -335,7 +336,7 @@ SUBMITTED ── challenge(bond) ──▶ CHALLENGED, dispute deadline = now + 
      2 votes with the same hash                 deadline passes without 2 agreeing votes
      (before the deadline)                                │
                  ▼                                         ▼
-   resolve(those outcomes)                     resolve_by_admin (fallback only) → resolve
+   settle_dispute(those outcomes)              resolve_by_admin (fallback only) → resolve
    → rewards and slashing (§11.3)              → the drawn verifiers who did not vote are slashed
                  └───────────────────▶ FINALIZED ◀────────┘
 ```
@@ -349,7 +350,7 @@ could abort whenever the draw didn't suit them (test-and-abort, the same reason 
 |---|---|
 | `House` (new fields) | `verifier_stake` (exact amount to register), `vote_window_ms`, `submit_window_ms` (§11.4), and the pool: `verifiers: vector<address>` (drawn by index) + `stakes: Table<address, Verifier>` |
 | `Verifier` (in the table) | `stake: Balance<SUI>`, `open_duties: u64` (disputes it is drawn for and has not finished; it cannot leave the pool while > 0) |
-| `Dispute` (dynamic field on the `Round`, key `DisputeKey()`) | `deadline_ms`, `excluded` (operator, challenger, player, set at the challenge), `committee: vector<address>` (empty until drawn), `votes: vector<Vote { voter, result_hash }>` (the deciding vote's outcomes are the verdict, so votes keep only the hash) |
+| `Dispute` (dynamic field on the `Round`, key `DisputeKey()`) | `deadline_ms`, `excluded` (operator, challenger, player, set at the challenge), `committee: vector<address>` (empty until drawn), `votes: vector<Vote { voter, result_hash }>` (votes keep only the hash; `settle_dispute` brings the outcomes) |
 
 ### 11.3 Functions, rewards and slashing
 
@@ -359,8 +360,15 @@ could abort whenever the draw didn't suit them (test-and-abort, the same reason 
 | `leave_pool(house)` | verifier | returns the stake; aborts while `open_duties > 0` |
 | `challenge(...)` (changed) | anyone | as today, plus creates the `Dispute` with its deadline |
 | `entry select_committee(round, house, r: &Random)` | anyone | CHALLENGED, no committee yet, pool has ≥ 3 eligible: draws 3 distinct verifiers, `open_duties += 1` each |
-| `vote(round, house, outcomes)` | a drawn verifier | before the deadline, once each; checks outcomes like `submit_result`, stores the hash; on the 2nd vote with the same hash, settles |
-| `resolve_by_admin(...)` (changed) | `AdminCap` | only after the deadline and only if the committee has not settled |
+| `vote(round, house, outcomes)` | a drawn verifier | before the deadline, once each; checks outcomes like `submit_result`, stores the hash; closed once 2 votes share a hash |
+| `settle_dispute(round, house, outcomes)` | the round's operator; anyone after the deadline | 2 votes share the hash of `outcomes`: settles |
+| `resolve_by_admin(...)` (changed) | `AdminCap` | only after the deadline and only if the committee has not decided |
+
+**Why settling is separate from voting (2026-12-03):** Sui refunds the storage of deleted objects to whoever sends the
+transaction. When the deciding vote also settled, the last voter collected that refund (round 6 on the `kiana` deployment:
+about +0.0021 SUI, while the other voters paid 0.0015). Now each vote costs about the same and the operator gets the refund.
+Until the vote deadline only the operator can settle, so a voter can't append it to its own vote; after it anyone can,
+so an operator that lost can delay the payouts until then but not block them.
 
 Money when the committee settles (defaults; easy to change):
 
@@ -404,8 +412,9 @@ New events: `CommitteeSelected { round, committee, deadline_ms }`, `Voted { roun
 ### 11.5 Off-chain pieces (built)
 
 - **Verifier node** (`physics-service`, `npm run verifier`, own `VERIFIER_PRIVATE_KEY`): on `Challenged`,
-  calls `select_committee` if nobody has; on `CommitteeSelected` naming its address, runs `runRound` and
-  calls `vote`. Same loop shape as the operator and arbiter.
+  calls `select_committee` if the operator hasn't within 10 s (the operator draws, so no verifier pays for it; a
+  cheating one might not); on `CommitteeSelected` naming its address, runs `runRound` and
+  calls `vote`. Settles if the operator hasn't by the vote deadline. Same loop shape as the operator and arbiter.
 - **Arbiter** (in `npm run operator`): becomes the fallback only; it waits for the dispute deadline.
 - **Page:** after a challenge, shows the drawn committee and each vote against the page's own replay, then the
   verdict (by the committee or the admin fallback). After a missed submit deadline it offers **refund my bet**.

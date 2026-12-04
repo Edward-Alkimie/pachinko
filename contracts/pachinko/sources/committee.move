@@ -2,7 +2,7 @@
 /// (docs/CONTRACTS.md §11).
 ///
 ///   join / leave the pool (exact stake) → challenge opens a `Dispute` → draw 3 verifiers at random
-///   → each votes the outcomes it computed → 2 matching votes decide → `settle` pays and slashes
+///   → each votes the outcomes it computed → 2 matching votes decide → (separate tx) `settle` pays and slashes
 ///
 /// Only the tally and the pool live here. `verification` owns the entry points, the bonds and the
 /// verdict; it keeps the `Pool` inside its `House` and the `Dispute` on the `Round`.
@@ -27,6 +27,7 @@ const ENotInCommittee: u64 = 6;
 const EAlreadyVoted: u64 = 7;
 const EVotingClosed: u64 = 8;
 const EVotingOpen: u64 = 9;
+const EAlreadyDecided: u64 = 10;
 
 // === Constants ===
 
@@ -133,21 +134,21 @@ public(package) fun draw(
     committee
 }
 
-/// Records `voter`'s result hash (the caller checked and hashed the outcomes). Returns true once
-/// `QUORUM` votes share it: the voter's outcomes then decide the dispute.
-public(package) fun record_vote(dispute: &mut Dispute, voter: address, result_hash: vector<u8>, now_ms: u64): bool {
+/// Records `voter`'s result hash (the caller checked and hashed the outcomes). Closed once `QUORUM`
+/// votes agree: a later vote could only copy them for a share of the reward.
+public(package) fun record_vote(dispute: &mut Dispute, voter: address, result_hash: vector<u8>, now_ms: u64) {
     assert!(now_ms < dispute.deadline_ms, EVotingClosed);
     assert!(dispute.committee.contains(&voter), ENotInCommittee);
     assert!(!dispute.votes.any!(|v| v.voter == voter), EAlreadyVoted);
-
-    let agreeing = dispute.votes.count!(|v| v.result_hash == result_hash) + 1;
+    assert!(!dispute.is_decided(), EAlreadyDecided);
     dispute.votes.push_back(Vote { voter, result_hash });
-    agreeing >= QUORUM
 }
 
-/// Aborts unless the vote has ended (the admin fallback may settle only after the deadline).
-public(package) fun assert_voting_closed(dispute: &Dispute, now_ms: u64) {
+/// Aborts unless the vote ended without a decision. A decided dispute waits for its settlement, and
+/// the admin must not be able to replace the committee's verdict in the meantime.
+public(package) fun assert_fallback_allowed(dispute: &Dispute, now_ms: u64) {
     assert!(now_ms >= dispute.deadline_ms, EVotingOpen);
+    assert!(!dispute.is_decided(), EAlreadyDecided);
 }
 
 /// Pays and slashes the drawn verifiers once the dispute has a verdict (`correct_hash`), and frees
@@ -226,3 +227,13 @@ fun remove(pool: &mut Pool, who: address): Balance<SUI> {
 public fun committee(dispute: &Dispute): &vector<address> { &dispute.committee }
 
 public fun deadline_ms(dispute: &Dispute): u64 { dispute.deadline_ms }
+
+/// `QUORUM` votes share `result_hash`.
+public fun has_quorum(dispute: &Dispute, result_hash: &vector<u8>): bool {
+    dispute.votes.count!(|v| &v.result_hash == result_hash) >= QUORUM
+}
+
+/// `QUORUM` votes agree on some result.
+public fun is_decided(dispute: &Dispute): bool {
+    dispute.votes.any!(|v| dispute.has_quorum(&v.result_hash))
+}

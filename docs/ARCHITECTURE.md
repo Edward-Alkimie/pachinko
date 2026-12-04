@@ -191,7 +191,7 @@ createRoundTx → sign ───────────────────
                                                                                nextAction(fetchRound) = drawSeed → drawSeedTx
 fetchRound every 2 s: status / seed  ◀─────── SEEDED ◀─────────────────────────  nextAction = submit → runRound(seed) → submitResultTx
 replay hash vs fetchSubmission hash           SUBMITTED (window) ◀──────────── nextAction = wait until deadline + 3 s
-  └─ challengeTx (player decides) ─────────▶ CHALLENGED ─────────────────────▶ committee votes; after the vote deadline: arbiter fallback → resolveByAdminTx
+  └─ challengeTx (player decides) ─────────▶ CHALLENGED ─────────────────────▶ nextAction = drawCommittee → selectCommitteeTx → committee votes → nextAction = settle → settleDisputeTx; undecided at the vote deadline: arbiter fallback → resolveByAdminTx
 findFinalized + findResolved → net  ◀──────── FINALIZED ◀───────────────────── nextAction = finalize → finalizeTx
 ```
 
@@ -206,13 +206,16 @@ doesn't trust the page. `ResultHashes` prints both hashes: the operator's as soo
 nothing while the balls fall), the replay's when they land. The wallet signs the bet and, if the player chooses, the challenge.
 
 The operator keeps no state of its own: it reads each round's status before every step, so a restart
-picks up where it stopped. Challenged rounds are left to the committee (and the arbiter fallback).
+picks up where it stopped. A `Challenged` event wakes it: it draws the committee, then settles once that has
+decided (`settleDecidedTx`); if the committee never does, the arbiter fallback takes over.
 
-**Committee** (`npm run verifier`, keys in `VERIFIER_PRIVATE_KEYS`): `listEvents(Challenged)` → no committee yet →
-`selectCommitteeTx` (draws 3 with `sui::random`) → each drawn key: `runRound(seed)` → `voteTx(outcomes)`; the
-second matching vote settles the round on-chain (`Resolved.by_committee = true`). Demo: `npm run verifier:cheat`
+**Committee** (`npm run verifier`, keys in `VERIFIER_PRIVATE_KEYS`): `listEvents(Challenged)` → the operator draws 3
+with `sui::random` (`selectCommitteeTx`; a verifier does if it hasn't within 10 s) → each drawn key: `runRound(seed)` → `voteTx(outcomes)`. Two
+matching votes decide, and voting closes. The operator then settles in its own transaction (`Resolved.by_committee = true`),
+so every verifier pays about the same gas to vote and Sui's storage refund goes to the operator; if it hasn't by the vote
+deadline, a drawn verifier settles instead. Demo: `npm run verifier:cheat`
 makes one key vote first with a wrong result (`lyingOutcomes`: the operator's result if it is forged, else a made-up
-one), so the honest quorum slashes it (`VerifierSlashed`); a vote cast after the deciding one is never slashed. That transaction removes the
+one), so the honest quorum slashes it (`VerifierSlashed`); no vote is accepted after the deciding one. The settlement removes the
 `Dispute` object, so the browser reads the final votes back with `findCommitteeVotes` and keeps them on screen.
 
 **Arbiter** (fallback; same process, when the key also holds the `AdminCap`): `listEvents(Challenged)` → wait
@@ -339,15 +342,16 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `parseReplayArgs` / `replayReport` | src/replay.ts | replay CLI: args → report (end tick, hash, pocket tally, outcomes) | ✅ |
 | replay CLI | src/cli.ts | `npm run replay -- <seed> [roundId]` | ✅ |
 | `PORT` | src/config.ts | port from `PHYSICS_SERVICE_PORT` (validated) | ✅ |
-| `nextAction` | src/operator/nextAction.ts | on-chain `RoundView` (+ deadline) → `drawSeed` / `submit` / `wait` / `finalize` / `drop` (pure) | ✅ |
-| `arbiterAction` | src/operator/nextAction.ts | on-chain `RoundView` + vote deadline → `wait` (until deadline + 3 s) / `resolve` (still CHALLENGED, same physics version) / `drop` (pure) | ✅ |
+| `nextAction` | src/operator/nextAction.ts | on-chain `RoundView` (+ deadline) / `DisputeView` → `drawSeed` / `submit` / `wait` / `finalize` / `drawCommittee` (challenged) / `settle` (committee decided) / `drop` (pure) | ✅ |
+| `arbiterAction` | src/operator/nextAction.ts | on-chain `RoundView` + `DisputeView` → `wait` (until deadline + 3 s) / `resolve` (still undecided, same physics version) / `drop` (pure) | ✅ |
+| `settleDecidedTx` | src/settleDispute.ts | decided `DisputeView` → `settleDisputeTx` with the outcomes behind the winning hash (the operator's result, else the replay) | ✅ |
 | `createRoundFeed` → `next` | src/operator/roundFeed.ts | object ids of rounds in new events of one type (oldest-first cursor) | ✅ |
-| `createOperator` → `tick` | src/operator/operator.ts | poll `RoundCreated` events, advance each round one tx at a time, retry failures after 30 s | ✅ |
-| `createArbiter` → `tick` | src/operator/arbiter.ts | poll `Challenged` events; after the vote deadline, re-run any round still CHALLENGED and `resolve_by_admin` with the true outcomes; retry failures after 30 s | ✅ |
+| `createOperator` → `tick` | src/operator/operator.ts | poll `RoundCreated` and `Challenged` events, advance each round one tx at a time, retry failures after 30 s | ✅ |
+| `createArbiter` → `tick` | src/operator/arbiter.ts | poll `Challenged` events; after the vote deadline, re-run any round still undecided and `resolve_by_admin` with the true outcomes; retry failures after 30 s | ✅ |
 | `parseCheat` / `forgeOutcomes` | src/operator/cheat.ts | demo only: `OPERATOR_CHEAT=shortchange` → every ball reported as never landed; the operator submits them with a matching hash | ✅ |
 | operator CLI | src/operator/main.ts | `npm run operator`: checks the key owns the `OperatorCap` (and runs the fallback arbiter if it also owns the `AdminCap`), polls every 2 s (Flow G) | ✅ |
-| `verifierAction` | src/verifier/nextVote.ts | on-chain `RoundView` + `DisputeView` + own address → `select` (no committee yet) / `vote` (drawn, not voted) / `done` (pure) | ✅ |
-| `createVerifier` → `tick` | src/verifier/verifier.ts | poll `Challenged` events; draw the committee once; every drawn key re-runs the round and votes; with a `cheater`, that key votes first with `lyingOutcomes` (reads `fetchSubmission`); retry failures after 30 s | ✅ |
+| `verifierAction` | src/verifier/nextVote.ts | on-chain `RoundView` + `DisputeView` + own address → `select` (no committee 10 s after the challenge) / `vote` (drawn, not voted) / `wait` (operator's turn to settle) / `settle` (it missed the vote deadline) / `done` (pure) | ✅ |
+| `createVerifier` → `tick` | src/verifier/verifier.ts | poll `Challenged` events; draw the committee if the operator hasn't; every drawn key re-runs the round and votes until 2 match; settles if the operator hasn't by the vote deadline; with a `cheater`, that key votes first with `lyingOutcomes` (reads `fetchSubmission`); retry failures after 30 s | ✅ |
 | `parseCheatIndex` / `lyingOutcomes` | src/verifier/cheat.ts | demo only: `VERIFIER_CHEAT_INDEX` (1-based, default last) → cheating key; honest + submitted outcomes → a wrong vote (copy a forged submission, else every ball "never landed") | ✅ |
 | verifier CLI | src/verifier/main.ts | `npm run verifier`: keys from `VERIFIER_PRIVATE_KEYS`, reports which are in the pool, polls every 2 s; `npm run verifier:cheat` (`--cheat`) marks the cheating key and warns unless the pool is exactly 3 | ✅ |
 | `loadRepoEnv` / `testnetClient` / `runUntilStopped` / `log` | src/onchain.ts | start-up shared by the operator and verifier CLIs: .env, gRPC client, one-role-at-a-time loop | ✅ |
@@ -381,9 +385,10 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `challenge` | verification | anyone locks a bond before `deadline_ms` (→ CHALLENGED), opens the `Dispute` | Kiana | ✅ |
 | `join_pool` / `leave_pool` | verification → committee | verifiers stake into / leave the `House` pool | Kiana | ✅ |
 | `select_committee` (entry, `Random`) | verification → `committee::draw` | draws 3 verifiers (not operator, challenger, player), separate tx after the challenge | Kiana | ✅ |
-| `vote` | verification → `committee::record_vote` | drawn verifier posts outcomes; the 2nd matching hash settles via `resolve` | Kiana | ✅ |
+| `vote` | verification → `committee::record_vote` | drawn verifier posts outcomes; only records the vote (2 matching hashes decide) | Kiana | ✅ |
+| `settle_dispute` | verification | pays out a decided dispute via `resolve` (→ FINALIZED): only the round's operator until the vote deadline, then anyone | Kiana | ✅ |
 | `finalize` | verification | after the window: `pay_out`, operator bond back (→ FINALIZED) | Kiana | ✅ |
-| `resolve_by_admin` | verification | fallback after the vote deadline: admin posts correct outcomes → `resolve` | Kiana | ✅ |
+| `resolve_by_admin` | verification | fallback after the vote deadline, only if the committee is undecided: admin posts correct outcomes → `resolve` | Kiana | ✅ |
 | `resolve` → `committee::settle` | verification, committee | hash compare decides; bonds (committee: winner + half the loser's; fallback: winner takes both); rewards and slashes the drawn verifiers; `pay_out` (→ FINALIZED) | Kiana | ✅ |
 | `pay_out` | verification | placeholder payout rule (one function) | Kiana | ✅ |
 | `result_hash` | verification | SPEC §3 bytes → `sha2_256` (same as `hashRoundResult`) | Kiana | ✅ |
@@ -395,8 +400,8 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 |---|---|---|---|---|
 | `parseDeployment` | deployment.ts | JSON → checked `Deployment` (ids + House settings) | everything | ✅ |
 | `deploymentName` / `loadDeployment` / `saveDeployment` / `deploymentNames` | node.ts (`@pachinko/chain/node`) | `PACHINKO_DEPLOYMENT` → `deployments/<name>.json` (one per teammate) | scripts, operator | ✅ |
-| `createRoundTx` / `drawSeedTx` / `refundUnsubmittedTx` / `submitResultTx` / `challengeTx` / `selectCommitteeTx` / `voteTx` / `resolveByAdminTx` / `finalizeTx` / `joinPoolTx` / `leavePoolTx` / `setUpHouseTx` / `fundHouseTx` | transactions.ts | deployment + args → unsigned `Transaction` | scripts, operator, frontend | ✅ |
-| `fetchRound` / `parseRound` / `fetchSubmission` / `parseSubmission` / `fetchDispute` / `parseDispute` / `fetchPoolMembers` / `parsePoolMembers` / `RoundStatus` | objects.ts | object id → `RoundView` / `SubmissionView` / `DisputeView`; House → pool members (BCS) | operator, arbiter, verifier, frontend | ✅ |
+| `createRoundTx` / `drawSeedTx` / `refundUnsubmittedTx` / `submitResultTx` / `challengeTx` / `selectCommitteeTx` / `voteTx` / `settleDisputeTx` / `resolveByAdminTx` / `finalizeTx` / `joinPoolTx` / `leavePoolTx` / `setUpHouseTx` / `fundHouseTx` | transactions.ts | deployment + args → unsigned `Transaction` | scripts, operator, frontend | ✅ |
+| `fetchRound` / `parseRound` / `fetchSubmission` / `parseSubmission` / `fetchDispute` / `parseDispute` / `decidedHash` / `fetchPoolMembers` / `parsePoolMembers` / `RoundStatus` | objects.ts | object id → `RoundView` / `SubmissionView` / `DisputeView`; House → pool members (BCS) | operator, arbiter, verifier, frontend | ✅ |
 | event layouts + `eventType` | events.ts | BCS event schemas (round, verification, committee), `0xpkg::module::Name` | scripts, operator, frontend | ✅ |
 | `toOnchainOutcomes` / `fromOnchainOutcomes` | outcomes.ts | `-1` ↔ `0xFFFF` | transactions, objects | ✅ |
 | `signAndExecute` / `readEvent` | execute.ts | keypair + tx → executed tx (throws on abort, waits for indexing); decode one event | scripts, operator | ✅ |

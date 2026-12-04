@@ -43,6 +43,7 @@ export { readEvent, signAndExecute } from './execute'
 export type { Executed } from './execute'
 export {
   RoundStatus,
+  decidedHash,
   fetchDispute,
   fetchPoolMembers,
   fetchRound,
@@ -65,6 +66,7 @@ export {
   refundUnsubmittedTx,
   resolveByAdminTx,
   selectCommitteeTx,
+  settleDisputeTx,
   setUpHouseTx,
   submitResultTx,
   voteTx,
