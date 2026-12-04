@@ -7,7 +7,7 @@
  *   operator's result is right → vote a made-up wrong one (every ball "never landed")
  *
  * Either way its vote differs from the true result, so once the 2 honest votes decide, the settlement
- * slashes half its stake and removes it from the pool. That only happens if it voted before the
+ * slashes 1/10 of its stake (it stays in the pool). That only happens if it voted before the
  * deciding vote, so the verifier node makes the cheater vote first (docs/CONTRACTS.md §11).
  */
 import { OUTCOME_NONE } from '@pachinko/physics'

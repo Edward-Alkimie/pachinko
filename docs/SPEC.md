@@ -204,8 +204,9 @@ balls_per_round, operator_bond, challenger_bond, challenge_window_ms, verifier_s
 Verdict: `operator_honest = (submitted result_hash == result_hash(correct_outcomes))`, where the correct outcomes
 are the 2 matching committee votes, or the admin's after the vote deadline. Bonds: by the committee, the winner
 gets its own bond + half the loser's and the majority voters split the other half (plus stake slashed from
-minority voters, who leave the pool); by the admin fallback, the winner gets both and drawn verifiers that
-voted wrong or not at all are slashed (half their stake, to the treasury). Details: `docs/CONTRACTS.md` §11.
+minority voters); by the admin fallback, the winner gets both and drawn verifiers that voted wrong or not at
+all are slashed, to the treasury. A slash is 1/10 of `verifier_stake`; the verifier stays in the pool until its
+stake runs out. Details: `docs/CONTRACTS.md` §11.
 
 Payout (placeholder): `payout = bet × Σ multipliers_bps[outcome] / (ball_count × 10 000)`, `0xFFFF` pays 0.
 

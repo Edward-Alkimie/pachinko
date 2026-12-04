@@ -22,6 +22,8 @@ const OPERATOR_BOND: u64 = 500;
 const CHALLENGER_BOND: u64 = 300;
 const WINDOW_MS: u64 = 60_000;
 const VERIFIER_STAKE: u64 = 1_000;
+/// What one wrong or missing vote costs.
+const VERIFIER_SLASH: u64 = VERIFIER_STAKE / 10;
 const VOTE_WINDOW_MS: u64 = 120_000;
 const BALLS: u64 = 4;
 const NONE: u16 = 0xFFFF;
@@ -514,11 +516,10 @@ fun minority_voter_is_slashed_and_majority_shares_its_stake() {
     settle_dispute(&mut scenario, OPERATOR, honest_outcomes());
 
     assert_settled_honestly(&mut scenario);
-    // The wrong voter gets half its stake back and leaves the pool.
-    assert_received(&mut scenario, drawn[1], VERIFIER_STAKE / 2);
-    assert!(!pool_members(&mut scenario).contains(&drawn[1]));
-    // Majority: half the operator's bond + the slashed half stake, split two ways.
-    let share = (OPERATOR_BOND / 2 + VERIFIER_STAKE / 2) / 2;
+    // The wrong voter stays in the pool with the rest of its stake.
+    assert!(pool_members(&mut scenario).contains(&drawn[1]));
+    // Majority: half the operator's bond + the slashed stake, split two ways.
+    let share = (OPERATOR_BOND / 2 + VERIFIER_SLASH) / 2;
     assert_received(&mut scenario, drawn[0], share);
     assert_received(&mut scenario, drawn[2], share);
     scenario.end();
@@ -653,11 +654,10 @@ fun admin_fallback_slashes_drawn_verifiers_that_did_not_vote() {
 
     // Bonds as before the committee: the winner takes both.
     assert_received(&mut scenario, CHALLENGER, CHALLENGER_BOND + OPERATOR_BOND);
-    // Two drawn verifiers never voted: half their stake goes to the treasury, the rest back.
-    assert_received(&mut scenario, drawn[1], VERIFIER_STAKE / 2);
-    assert_received(&mut scenario, drawn[2], VERIFIER_STAKE / 2);
-    assert_eq!(treasury(&mut scenario), before + BET - HONEST_PAYOUT + VERIFIER_STAKE);
-    assert!(pool_members(&mut scenario).contains(&drawn[0]));
+    // Two drawn verifiers never voted: each slash goes to the treasury, and they stay in the pool.
+    assert_eq!(treasury(&mut scenario), before + BET - HONEST_PAYOUT + 2 * VERIFIER_SLASH);
+    let members = pool_members(&mut scenario);
+    assert!(drawn.all!(|m| members.contains(m)));
     scenario.end();
 }
 

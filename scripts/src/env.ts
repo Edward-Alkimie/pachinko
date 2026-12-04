@@ -52,7 +52,7 @@ export function loadEnv(): ScriptEnv {
     operatorBondMist: mist('PACHINKO_OPERATOR_BOND_MIST', '10000000'),
     challengerBondMist: mist('PACHINKO_CHALLENGER_BOND_MIST', '10000000'),
     challengeWindowMs: mist('PACHINKO_CHALLENGE_WINDOW_MS', '30000'),
-    verifierStakeMist: mist('PACHINKO_VERIFIER_STAKE_MIST', '20000000'),
+    verifierStakeMist: mist('PACHINKO_VERIFIER_STAKE_MIST', '100000000'),
     voteWindowMs: mist('PACHINKO_VOTE_WINDOW_MS', '60000'),
     multipliersBps: optional('PACHINKO_MULTIPLIERS_BPS', '10000,10000,10000,10000,10000,10000,10000')
       .split(',')

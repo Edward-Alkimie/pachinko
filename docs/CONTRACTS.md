@@ -374,11 +374,12 @@ Money when the committee settles (defaults; easy to change):
 
 - **Winning side** (operator or challenger): its own bond back + half of the loser's bond.
 - **Majority voters**: the other half of the loser's bond, plus the slashed stake, split equally.
-- **Minority voters** (voted, different hash): lose half their stake and leave the pool (the rest is refunded).
+- **Minority voters** (voted, different hash): lose 1/10 of the pool's stake (0.01 of 0.1 SUI) and stay in the pool.
+  A verifier whose stake runs out (10 slashes) is removed. Until 2026-12-04 one wrong vote cost half the stake and removed it.
 - **The drawn verifier who had not voted yet** when 2 agreed: no reward, no slash (its vote was not needed).
-- **Committee fails** (no 2 agreeing votes by the deadline): drawn verifiers who did not vote lose half their
-  stake and leave the pool; the admin fallback settles the bonds as today (winner takes both).
-- **A verifier drawn for two disputes** and slashed in one has left the pool; when the other settles it is
+- **Committee fails** (no 2 agreeing votes by the deadline): drawn verifiers who did not vote are slashed
+  the same way; the admin fallback settles the bonds as today (winner takes both).
+- **A verifier drawn for two disputes** whose stake ran out in one has left the pool; when the other settles it is
   neither slashed again nor freed (and a verifier that rejoined meanwhile never drops below 0 duties).
 - The player is always paid from the correct outcomes, as today.
 

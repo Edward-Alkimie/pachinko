@@ -1,10 +1,10 @@
 {
   "network": "testnet",
-  "packageId": "0x3e0e54a330b59b8589a275e022f8ade3cbaa37de24440e2092be6ffbf6a6f40d",
-  "gameId": "0xebfaec0ab45db124a860aa96f52b2ec714487bf50f4c42bc55c2ae6a139008ba",
-  "houseId": "0x2e857f6e70ede3d45d19f07a1fef6875926e868d22bc5d8180f64ee451639488",
-  "adminCapId": "0xefa467e722c014eb15fd1119dae65e9e9cf01bfcd47c6c7358bf89af1d20b3df",
-  "operatorCapId": "0xa903c8ddbcb37aa762cf92019bdccb04349855c8273e28361261b8a23bdfbcf0",
+  "packageId": "0xb7c0780f2dc848aca879fccfb7428506dadca6646b7b00f70f8f8bf69f8bba2a",
+  "gameId": "0x8ab0a464cbafbaff86e530925a2415e2be627b1e0e89e50138e833181238570f",
+  "houseId": "0x493bc3decd71e81d1569af29482fd2fe28b2044e56c94251e195c21dc78a6cd8",
+  "adminCapId": "0xbde81a0a65f774bc6d5b431eb8dbdea09e2998a21c33e071968f5927864112a6",
+  "operatorCapId": "0x42de8a8573c316fe28d88e9ba713ac90205d745ef750ecfc8fd2f6db0de38f4a",
   "house": {
     "multipliersBps": [
       "10000",
@@ -19,7 +19,7 @@
     "operatorBondMist": "10000000",
     "challengerBondMist": "10000000",
     "challengeWindowMs": "30000",
-    "verifierStakeMist": "20000000",
+    "verifierStakeMist": "100000000",
     "voteWindowMs": "60000"
   }
 }

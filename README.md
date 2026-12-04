@@ -176,9 +176,10 @@ Open the page with `npm run dev`.
    - With `OPERATOR_CHEAT=shortchange`: the cheater copies the operator's forged result (collusion).
    - Without it: the cheater votes a made-up wrong result against the honest operator.
 3. **Play on-chain** → **Challenge**. The cheater votes first (`LIE vote` in its log), then the 2 honest keys outvote it.
-   The contract takes half the cheater's stake, splits it between the 2 honest verifiers, and removes the cheater
-   from the pool (`VerifierSlashed` in the operator's settlement transaction on Suiscan). A cheating operator also loses its bond.
-4. The pool is now 2, too few for a committee: run `npm run verifiers:setup` again to re-register the cheater.
+   The contract takes 0.01 SUI of the cheater's 0.1 SUI stake and splits it between the 2 honest verifiers
+   (`VerifierSlashed` in the operator's settlement transaction on Suiscan). A cheating operator also loses its bond.
+4. The cheater stays in the pool, so just play again. After 10 wrong votes its stake is gone and it is removed:
+   run `npm run verifiers:setup` to re-register it.
 
 Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** → round number.
 

@@ -40,7 +40,7 @@ export type RoundEvent = {
   [K in RoundEventName]: { readonly name: K; readonly data: (typeof ROUND_EVENTS)[K]['$inferType'] }
 }[RoundEventName]
 
-/** A verifier losing half its stake for a wrong vote: emitted in the round's deciding transaction. */
+/** A verifier losing part of its stake for a wrong or missing vote: emitted in the round's deciding transaction. */
 export interface SlashEvent {
   readonly name: 'VerifierSlashed'
   readonly data: typeof VerifierSlashed.$inferType

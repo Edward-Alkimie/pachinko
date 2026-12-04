@@ -216,7 +216,7 @@ matching votes decide, and voting closes. The operator then settles in its own t
 so every verifier pays about the same gas to vote and Sui's storage refund goes to the operator; if it hasn't by the vote
 deadline, a drawn verifier settles instead. Demo: `npm run verifier:cheat`
 makes one key vote first with a wrong result (`lyingOutcomes`: the operator's result if it is forged, else a made-up
-one), so the honest quorum slashes it (`VerifierSlashed`); no vote is accepted after the deciding one. The settlement removes the
+one), so the honest quorum slashes it (`VerifierSlashed`: 1/10 of its stake, it stays in the pool); no vote is accepted after the deciding one. The settlement removes the
 `Dispute` object, so the browser reads the final votes back with `findCommitteeVotes` and keeps them on screen.
 
 **Arbiter** (fallback; same process, when the key also holds the `AdminCap`): `listEvents(Challenged)` → wait

@@ -35,6 +35,8 @@ const EAlreadyDecided: u64 = 10;
 const COMMITTEE_SIZE: u64 = 3;
 /// Matching votes that decide a dispute.
 const QUORUM: u64 = 2;
+/// Each slash takes 1/10 of the pool's stake, so a verifier is out after 10.
+const SLASHES_PER_STAKE: u64 = 10;
 
 // === Objects ===
 
@@ -72,7 +74,7 @@ public struct VerifierJoined has copy, drop { verifier: address, stake: u64 }
 
 public struct VerifierLeft has copy, drop { verifier: address, stake: u64 }
 
-/// `amount` was taken from `verifier`'s stake; it left the pool and got the rest back.
+/// `amount` was taken from `verifier`'s stake. It stays in the pool until its stake runs out.
 public struct VerifierSlashed has copy, drop { verifier: address, amount: u64 }
 
 // === Pool ===
@@ -174,12 +176,12 @@ public(package) fun settle(
         let voted = vote.is_some();
         let voted_correctly = voted && &votes[vote.destroy_some()].result_hash == correct_hash;
         if (voted_correctly) correct_voters.push_back(member);
-        // A verifier slashed in another dispute has already left the pool: nothing to slash or free.
+        // A verifier whose stake ran out in another dispute has left the pool: nothing to slash or free.
         if (pool.verifiers.contains(member)) {
             // Slashed: a wrong vote, or (after a failed committee) no vote at all.
             let slashed = (voted && !voted_correctly) || (!voted && !by_committee);
             if (slashed) {
-                reward.join(slash_and_remove(pool, member, ctx));
+                reward.join(slash(pool, member));
             } else {
                 release(pool, member);
             }
@@ -198,17 +200,20 @@ public(package) fun settle(
 
 // === Helpers ===
 
-/// Takes half of `who`'s stake, refunds the rest, removes it from the pool. Returns the half taken.
-fun slash_and_remove(pool: &mut Pool, who: address, ctx: &mut TxContext): Balance<SUI> {
-    let mut stake = remove(pool, who);
-    let half = stake.value() / 2;
-    let slashed = stake.split(half);
-    event::emit(VerifierSlashed { verifier: who, amount: slashed.value() });
-    transfer::public_transfer(coin::from_balance(stake, ctx), who);
+/// Takes one slash from `who`'s stake and ends its duty. It stays in the pool unless nothing is left
+/// to take. Returns what was taken.
+fun slash(pool: &mut Pool, who: address): Balance<SUI> {
+    let full_slash = pool.stake.div_ceil(SLASHES_PER_STAKE);
+    let stake = &mut pool.verifiers[who].stake;
+    let amount = full_slash.min(stake.value());
+    let slashed = stake.split(amount);
+    let out_of_stake = stake.value() == 0;
+    event::emit(VerifierSlashed { verifier: who, amount });
+    if (out_of_stake) remove(pool, who).destroy_zero() else release(pool, who);
     slashed
 }
 
-/// Ends one duty of `who`. Never below 0: a verifier that left and rejoined starts again at 0.
+/// Ends one duty of `who`. Never below 0: a verifier that ran out of stake and rejoined starts again at 0.
 fun release(pool: &mut Pool, who: address) {
     let verifier = &mut pool.verifiers[who];
     if (verifier.open_duties > 0) verifier.open_duties = verifier.open_duties - 1;
