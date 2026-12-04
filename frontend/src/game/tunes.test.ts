@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { CHANCE_TUNES, noteHz, pickChanceTune, tuneSeconds } from './tunes'
 
 describe('CHANCE tunes', () => {
-  it('has at least 5 tunes, each long enough to enjoy (about 8–14 s)', () => {
-    expect(CHANCE_TUNES.length).toBeGreaterThanOrEqual(5)
-    for (const t of CHANCE_TUNES) {
+  it('has 16 tunes, each long enough to enjoy (8–15 s; the ten added later 10–15 s)', () => {
+    expect(CHANCE_TUNES).toHaveLength(16)
+    CHANCE_TUNES.forEach((t, i) => {
       const s = tuneSeconds(t)
-      expect(s, t.title).toBeGreaterThanOrEqual(8)
-      expect(s, t.title).toBeLessThanOrEqual(14)
+      expect(s, t.title).toBeGreaterThanOrEqual(i < 6 ? 8 : 10)
+      expect(s, t.title).toBeLessThanOrEqual(15)
+    })
+    expect(new Set(CHANCE_TUNES.map((t) => t.title)).size).toBe(16)
+  })
+
+  it('keeps every part of a tune the same length (the parts line up)', () => {
+    for (const t of CHANCE_TUNES) {
+      const lengths = t.parts.map((p) => p.notes.reduce((sum, [, b]) => sum + b, 0))
+      expect(Math.max(...lengths) - Math.min(...lengths), t.title).toBeLessThanOrEqual(4)
     }
   })
 
