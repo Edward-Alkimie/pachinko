@@ -84,7 +84,7 @@ describe('createVerifier with a cheater', () => {
     const verifier = createVerifier({
       client: {} as ClientWithCoreApi,
       signers: [signer(A), signer(B), signer(C)],
-      deployment: { packageId: `0x${'01'.repeat(32)}` } as Deployment,
+      deployment: { packageId: `0x${'01'.repeat(32)}`, house: { voteWindowMs: '60000' } } as Deployment,
       config: DEFAULT_CONFIG,
       log: (line) => lines.push(line),
       cheater: C,
@@ -100,6 +100,24 @@ describe('createVerifier with a cheater', () => {
     expect(lines[0]).toMatch(/LIE vote/)
   })
 
+  it('stops voting once two votes match: the contract takes no more', async () => {
+    vi.mocked(chain.fetchRound).mockResolvedValue(round)
+    vi.mocked(chain.fetchDispute).mockResolvedValue({ deadlineMs: Date.now() + 60_000, committee: [A, B, C], votes: [] })
+    vi.mocked(chain.voteTx).mockImplementation((_d, _r, outcomes) => outcomes as never)
+    vi.mocked(chain.signAndExecute).mockResolvedValue({ digest: 'd', events: [] } as never)
+
+    const verifier = createVerifier({
+      client: {} as ClientWithCoreApi,
+      signers: [signer(A), signer(B), signer(C)],
+      deployment: { packageId: `0x${'01'.repeat(32)}`, house: { voteWindowMs: '60000' } } as Deployment,
+      config: DEFAULT_CONFIG,
+      log: () => {},
+    })
+    await verifier.tick()
+
+    expect(vi.mocked(chain.signAndExecute).mock.calls.map(([, s]) => s.toSuiAddress())).toEqual([A, B])
+  })
+
   it('votes honestly with every key and never reads the submission without a cheater', async () => {
     vi.mocked(chain.fetchRound).mockResolvedValue(round)
     vi.mocked(chain.fetchDispute).mockResolvedValue({ deadlineMs: Date.now() + 60_000, committee: [A, B, C], votes: [] })
@@ -109,7 +127,7 @@ describe('createVerifier with a cheater', () => {
     const verifier = createVerifier({
       client: {} as ClientWithCoreApi,
       signers: [signer(A), signer(B)],
-      deployment: { packageId: `0x${'01'.repeat(32)}` } as Deployment,
+      deployment: { packageId: `0x${'01'.repeat(32)}`, house: { voteWindowMs: '60000' } } as Deployment,
       config: DEFAULT_CONFIG,
       log: () => {},
     })

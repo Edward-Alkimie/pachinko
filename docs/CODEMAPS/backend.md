@@ -27,12 +27,12 @@ src/app.ts (routing) · verify.ts (pure check) · parse.ts (seed/roundId parsers
 ```
 operator/main.ts  ─ checks OperatorCap owner, starts Operator (+ Arbiter if same key owns AdminCap)
 operator/operator.ts  RoundCreated feed → nextAction(round) →
-     BET_LOCKED: drawSeedTx · SEEDED: runRound → submitResultTx · SUBMITTED: wait → finalizeTx
-operator/arbiter.ts   Challenged feed → arbiterAction → after vote deadline: runRound → resolveByAdminTx
+     BET_LOCKED: drawSeedTx · SEEDED: runRound → submitResultTx · SUBMITTED: wait → finalizeTx · CHALLENGED: selectCommitteeTx, committee decided → settleDisputeTx
+operator/arbiter.ts   Challenged feed → arbiterAction → undecided after vote deadline: runRound → resolveByAdminTx
 operator/cheat.ts     OPERATOR_CHEAT=shortchange → all outcomes -1 (demo forgery)
 operator/roundFeed.ts listEvents cursor → round object ids
 verifier/main.ts + verifier.ts  Challenged feed → verifierAction →
-     no committee: selectCommitteeTx · drawn & not voted: runRound → voteTx
+     no committee after 10 s: selectCommitteeTx · drawn & not voted: runRound → voteTx · decided, vote deadline passed: settleDisputeTx
 ```
 State is re-read from chain every tick; a failed step is retried after 30 s.
 
@@ -49,6 +49,7 @@ State is re-read from chain every tick; a failed step is retried after 30 s.
 | verification | `challenge(round, house, bond, clock)` | anyone |
 | verification | `select_committee(round, house, random, clock)` (entry) | anyone |
 | verification | `vote(round, house, outcomes, clock)` | drawn verifier |
+| verification | `settle_dispute(round, house, outcomes, clock)` | operator (anyone after the vote deadline) |
 | verification | `finalize(round, house, clock)` | anyone |
 | verification | `resolve_by_admin(cap, round, house, outcomes, clock)` | AdminCap |
 | committee | `join/leave/draw/record_vote/settle` (package-only) | via verification |

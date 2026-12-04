@@ -115,8 +115,8 @@ Then play a round: see [Run → Play a round on testnet](#play-a-round-on-testne
 
 ### Play a round on testnet
 
-1. Terminal 1: `npm run operator` (keep it running; it draws seeds, runs physics, submits, finalizes).
-2. Terminal 2 (if you set up the committee): `npm run verifier` (draws the committee and votes on challenges).
+1. Terminal 1: `npm run operator` (keep it running; it draws seeds, runs physics, submits, finalizes, and draws and settles the committee on challenges).
+2. Terminal 2 (if you set up the committee): `npm run verifier` (votes on challenges).
    Without it, challenges are settled by the admin fallback after the vote window.
 3. Terminal 3: `npm run dev` → open `http://<host>/absproxy/5180/`.
 4. Under **On-chain play**, connect a wallet (e.g. Slush, on testnet, with some test SUI) → **Play on-chain**.
@@ -177,7 +177,7 @@ Open the page with `npm run dev`.
    - Without it: the cheater votes a made-up wrong result against the honest operator.
 3. **Play on-chain** → **Challenge**. The cheater votes first (`LIE vote` in its log), then the 2 honest keys outvote it.
    The contract takes half the cheater's stake, splits it between the 2 honest verifiers, and removes the cheater
-   from the pool (`VerifierSlashed` in the deciding vote's transaction on Suiscan). A cheating operator also loses its bond.
+   from the pool (`VerifierSlashed` in the operator's settlement transaction on Suiscan). A cheating operator also loses its bond.
 4. The pool is now 2, too few for a committee: run `npm run verifiers:setup` again to re-register the cheater.
 
 Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** → round number.
@@ -195,7 +195,7 @@ Remove `OPERATOR_CHEAT` afterwards. To check any finished round, use **Verify** 
 | `npm run operator` with `OPERATOR_CHEAT=shortchange` in `.env` | Demo: the operator forges every result (player paid nothing), so a challenge can catch it |
 | `npm run bet:testnet` | Player side only: bet, follow the round, replay it and challenge on a mismatch (needs the operator) |
 | `npm run verifiers:setup` | Fund and register the `VERIFIER_PRIVATE_KEYS` in your House's verifier pool (safe to re-run) |
-| `npm run verifier` | Verifier node: draws the committee of a challenged round and votes with every drawn key |
+| `npm run verifier` | Verifier node: votes on challenged rounds with every drawn key (draws or settles only if the operator doesn't) |
 | `npm run verifier:cheat` | Demo: same, but one key (`VERIFIER_CHEAT_INDEX`, default the last) votes a wrong result first, so the honest votes get it slashed |
 
 ## Who owns what

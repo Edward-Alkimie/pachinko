@@ -153,7 +153,7 @@ export function findResolved(client: ClientWithCoreApi, packageId: string, round
 /**
  * A round's committee and its votes, read back from the `CommitteeSelected` and `Voted` events, or
  * `null` if no committee was drawn. Use this once the round is settled: the `Dispute` object
- * (`fetchDispute`) is removed in the same transaction as the deciding vote.
+ * (`fetchDispute`) is removed when the round is settled.
  */
 export async function findCommitteeVotes(
   client: ClientWithCoreApi,

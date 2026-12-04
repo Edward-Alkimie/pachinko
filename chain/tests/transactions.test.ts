@@ -10,6 +10,7 @@ import {
   refundUnsubmittedTx,
   resolveByAdminTx,
   selectCommitteeTx,
+  settleDisputeTx,
   submitResultTx,
   voteTx,
 } from '../src/transactions'
@@ -51,6 +52,7 @@ describe('transaction builders', () => {
     expect(moveCallTargets(challengeTx(D, '0x9'))).toEqual([`${pkg}::verification::challenge`])
     expect(moveCallTargets(selectCommitteeTx(D, '0x9'))).toEqual([`${pkg}::verification::select_committee`])
     expect(moveCallTargets(voteTx(D, '0x9', [0, -1]))).toEqual([`${pkg}::verification::vote`])
+    expect(moveCallTargets(settleDisputeTx(D, '0x9', [0, -1]))).toEqual([`${pkg}::verification::settle_dispute`])
     expect(moveCallTargets(resolveByAdminTx(D, '0x9', [0, -1]))).toEqual([`${pkg}::verification::resolve_by_admin`])
     expect(moveCallTargets(joinPoolTx(D))).toEqual([`${pkg}::verification::join_pool`])
     expect(moveCallTargets(leavePoolTx(D, '0x7'))).toEqual([`${pkg}::verification::leave_pool`])

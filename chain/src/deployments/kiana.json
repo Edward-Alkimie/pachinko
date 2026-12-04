@@ -1,10 +1,10 @@
 {
   "network": "testnet",
-  "packageId": "0x5a53793952a8aeb870db70584836e6f6fca88b36760968b58d878835ec8e73f7",
-  "gameId": "0x3b3e177d894acf96b327382baea38c5e4b9ec887a2678ce8ccb8aecc3fb0a344",
-  "houseId": "0x32a9e1e5369fb3717cd4b8f088ddb834a9d82467b614b86d37fd06d686b83b49",
-  "adminCapId": "0x239dff14e72784096d2c4d395f0eb086767e39b0caa8e6d8013bc4390c6a0e90",
-  "operatorCapId": "0x4f822eb63e07900c8a66342bb17e0c4bcbcbf0c447f36308b6ec802baf77977e",
+  "packageId": "0x6824ecee9f21423189c31fbbb061b9978f5db1229fad785b8ecdeeebf3c61e4c",
+  "gameId": "0x4e3df42d06afa34f106507089590dde36c00966cebe2d7522b3e37c4d10cb88d",
+  "houseId": "0x91b6b81cd2a2dcd6322353ceb3b136ff26d89759cd79339393b37cbbc70e3662",
+  "adminCapId": "0x9108e26ab328671263545e36cd517acfdbe257568db017b502ec4f7b01d1ee9d",
+  "operatorCapId": "0x29c64b7edb2e9c97714ea3dce0674fe5706ab20fdd37eb7ffb7573b012fe9f27",
   "house": {
     "multipliersBps": [
       "10000",

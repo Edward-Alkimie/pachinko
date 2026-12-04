@@ -66,7 +66,7 @@ export interface RoundActivity {
     readonly lines: readonly NetLine[]
     readonly netMist: bigint
   } | null
-  /** Oldest first. A transaction that emitted several events (a deciding vote) gives several steps. */
+  /** Oldest first. A transaction that emitted several events (a settled challenge) gives several steps. */
   readonly steps: readonly ActivityStep[]
 }
 

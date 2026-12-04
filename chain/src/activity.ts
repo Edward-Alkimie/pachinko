@@ -61,6 +61,7 @@ export const ROUND_ENTRY_FUNCTIONS = [
   'verification::challenge',
   'verification::select_committee',
   'verification::vote',
+  'verification::settle_dispute',
   'verification::resolve_by_admin',
   'verification::finalize',
   'round::refund_unsubmitted',

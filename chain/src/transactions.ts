@@ -137,6 +137,24 @@ export function voteTx(d: Deployment, roundObjectId: string, outcomes: readonly 
   return tx
 }
 
+/**
+ * Settle a dispute the committee decided, with the outcomes it voted for (physics encoding). Only the
+ * round's operator until the vote deadline, then anyone.
+ */
+export function settleDisputeTx(d: Deployment, roundObjectId: string, outcomes: readonly number[]): Transaction {
+  const tx = new Transaction()
+  tx.moveCall({
+    target: `${d.packageId}::verification::settle_dispute`,
+    arguments: [
+      tx.object(roundObjectId),
+      tx.object(d.houseId),
+      tx.pure.vector('u16', toOnchainOutcomes(outcomes)),
+      tx.object.clock(),
+    ],
+  })
+  return tx
+}
+
 /** Admin fallback, after the vote deadline: settle a challenged round with the correct outcomes. */
 export function resolveByAdminTx(
   d: Deployment,

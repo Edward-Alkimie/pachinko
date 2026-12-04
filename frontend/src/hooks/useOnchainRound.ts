@@ -311,7 +311,7 @@ export function useOnchainRound(
               byCommittee: resolved.by_committee,
             }
           : null
-        // The Dispute object is gone once settled (with the deciding vote): read the final votes from events,
+        // The Dispute object is gone once settled: read the final votes from events,
         // so the committee stays on screen with every vote that decided the round.
         const settledDispute = resolved ? await findCommitteeVotes(client, deployment.packageId, objectId) : null
         const dispute = settledDispute && {

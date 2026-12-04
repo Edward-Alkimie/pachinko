@@ -5,12 +5,16 @@
  *   columns  left panels | cabinet | result.
  * Narrow windows ('stacked'): the same blocks in one scrolling column with a 16px gutter.
  */
+/*
+ * The stage is pinned by its centre to the window's centre (App sets `translate(-50%, -50%) scale(s)`).
+ * Centring it with grid/flex instead breaks in windows smaller than 1920×1080: the unscaled box
+ * overflows from the top-left corner, and scaling around its own centre leaves it off-centre, cropping
+ * the right and bottom (typical on laptops; 1920-wide screens hide it).
+ */
 .viewport.scaled {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  display: grid;
-  place-items: center;
 }
 .viewport.stacked { min-height: 100vh; }
 
@@ -32,6 +36,9 @@
   height: 1080px;
   padding: 20px 48px;
   box-sizing: border-box;
+  position: absolute;
+  left: 50%;
+  top: 50%;
   transform-origin: center center;
   background-size: 1920px 1080px;
 }
