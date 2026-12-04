@@ -41,7 +41,7 @@ create_round ─▶ BET_LOCKED(0) ─draw_seed (sui::random)─▶ SEEDED(1)
 | Operator | `npm run operator` | draw_seed, submit_result, finalize, select_committee, settle_dispute |
 | Arbiter (AdminCap) | same process when key holds AdminCap | resolve_by_admin |
 | Verifiers | `npm run verifier` | vote (select_committee / settle_dispute if the operator hasn't in time) |
-| Admin | `deploy:testnet` | publish, create_house, fund_house |
+| Admin | `deploy:testnet` | publish, set_config_version, create_house, fund_house |
 
 ## Trust model
 - Seed: Sui randomness, drawn in a tx after the bet, so the player can't choose it.

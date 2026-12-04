@@ -100,8 +100,8 @@ Details and troubleshooting: `contracts/pachinko/README.md`.
    VITE_PACHINKO_DEPLOYMENT=<name>   # e.g. kevin
    ```
 5. **Test the contracts (optional):** `(cd contracts/pachinko && sui move test --lint)`.
-6. **Deploy:** `npm run deploy:testnet` (needs `npm install` from step 1). It publishes the package, creates and
-   funds your House, and writes `chain/src/deployments/<name>.json`. Commit that file (public ids only).
+6. **Deploy:** `npm run deploy:testnet` (needs `npm install` from step 1). It publishes the package, sets the
+   game to this repo's physics version, creates and funds your House, and writes `chain/src/deployments/<name>.json`. Commit that file (public ids only).
    The deploying key holds the deployment's `AdminCap` and `OperatorCap`.
 7. **Committee (optional, to settle challenges by vote):** create 3 more keys (`sui client new-address ed25519`,
    then `sui keytool export --key-identity <address>`), add `VERIFIER_PRIVATE_KEYS=key1,key2,key3` to `.env`,

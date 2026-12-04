@@ -10,6 +10,7 @@ import {
   refundUnsubmittedTx,
   resolveByAdminTx,
   selectCommitteeTx,
+  setUpHouseTx,
   settleDisputeTx,
   submitResultTx,
   voteTx,
@@ -56,5 +57,10 @@ describe('transaction builders', () => {
     expect(moveCallTargets(resolveByAdminTx(D, '0x9', [0, -1]))).toEqual([`${pkg}::verification::resolve_by_admin`])
     expect(moveCallTargets(joinPoolTx(D))).toEqual([`${pkg}::verification::join_pool`])
     expect(moveCallTargets(leavePoolTx(D, '0x7'))).toEqual([`${pkg}::verification::leave_pool`])
+    expect(moveCallTargets(setUpHouseTx(D, '0x8', D.house, 'pachinko-v9'))).toEqual([
+      `${pkg}::round::set_config_version`,
+      `${pkg}::verification::issue_operator_cap`,
+      `${pkg}::verification::create_house`,
+    ])
   })
 })

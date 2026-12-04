@@ -175,7 +175,7 @@ Setup and running a round: root `README.md`. Build, test, keys and troubleshooti
 | `src/deploy.ts` | `npm run deploy:testnet`: `deploy`, then saves `chain/src/deployments/<PACHINKO_DEPLOYMENT>.json` |
 | `src/verifiersSetup.ts` | `npm run verifiers:setup`: funds each `VERIFIER_PRIVATE_KEYS` key from the main key (stake + 0.05 SUI gas) and joins it to the pool; skips keys already in it |
 | `src/bet.ts` | `npm run bet:testnet`: player side only: `createRound`, then follow the round's status until FINALIZED. At SUBMITTED it replays the seed and compares hashes (§1 step 1); on a mismatch it challenges. Prints the verdict (if challenged) and the payout. Needs `npm run operator` running |
-| `src/steps.ts` | the steps the scripts sign (`@pachinko/chain` transactions): `deploy` (publish → create house → fund house) · `createRound` · `challenge` · `fund` · `joinPool`. The operator's steps (seed, submit, finalize), the arbiter's and the verifiers' live in `physics-service/src/` |
+| `src/steps.ts` | the steps the scripts sign (`@pachinko/chain` transactions): `deploy` (publish → set physics version + create house → fund house) · `createRound` · `challenge` · `fund` · `joinPool`. The operator's steps (seed, submit, finalize), the arbiter's and the verifiers' live in `physics-service/src/` |
 | `src/sui.ts` | `SuiGrpcClient` (testnet JSON-RPC is off), `execute` (sign, print digest + Suiscan link, fail on abort, wait for indexing), created-object and BCS-event readers, `buildPackage` (`sui move build --dump-bytecode-as-base64`) |
 | `src/env.ts` | settings from the repo-root `.env`; only `SUI_PRIVATE_KEY` is required |
 

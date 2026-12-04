@@ -46,8 +46,9 @@ function houseSettings(env: ScriptEnv): HouseSettings {
 }
 
 /**
- * Publishes the package (`init` creates AdminCap + Game), gives this address an OperatorCap,
- * creates the House, then funds it (separate tx: the House is shared on creation).
+ * Publishes the package (`init` creates AdminCap + Game), sets the Game to this repo's physics
+ * version, gives this address an OperatorCap, creates the House, then funds it (separate tx: the
+ * House is shared on creation).
  */
 export async function deploy(sui: Sui, env: ScriptEnv): Promise<Deployment> {
   const house = houseSettings(env)
@@ -57,15 +58,17 @@ export async function deploy(sui: Sui, env: ScriptEnv): Promise<Deployment> {
   const published = await execute(sui, 'publish', publishTx)
   const packageId = publishedPackageId(published)
   const adminCapId = createdObjectId(published, `${packageId}::round::AdminCap`)
+  const gameId = createdObjectId(published, `${packageId}::round::Game`)
 
-  const created = await execute(sui, 'create house', setUpHouseTx(packageId, adminCapId, sui.address, house))
+  const setUpTx = setUpHouseTx({ packageId, gameId, adminCapId }, sui.address, house, DEFAULT_CONFIG.version)
+  const created = await execute(sui, 'create house', setUpTx)
   const houseId = createdObjectId(created, `${packageId}::verification::House`)
   await execute(sui, 'fund house', fundHouseTx(packageId, houseId, env.houseFundsMist))
 
   return {
     network: 'testnet',
     packageId,
-    gameId: createdObjectId(published, `${packageId}::round::Game`),
+    gameId,
     houseId,
     adminCapId,
     operatorCapId: createdObjectId(created, `${packageId}::verification::OperatorCap`),

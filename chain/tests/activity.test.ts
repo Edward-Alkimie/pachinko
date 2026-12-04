@@ -128,6 +128,7 @@ describe('ROUND_ENTRY_FUNCTIONS', () => {
     const source = readFileSync(new URL('../src/transactions.ts', import.meta.url), 'utf8')
     const targets = [...source.matchAll(/::((?:round|verification)::\w+)`/g)].map((m) => m[1])
     const setup = [
+      'round::set_config_version',
       'verification::issue_operator_cap',
       'verification::create_house',
       'verification::fund_house',

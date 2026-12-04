@@ -170,7 +170,7 @@ caller (deploy.ts once; then Flow G)          contracts/pachinko (Move)         
 ────────────────────────────────────          ─────────────────────────         ───────────
 deploy:testnet → chain/src/deployments/<PACHINKO_DEPLOYMENT>.json
   publish (tx.publish)               ──────▶ init: AdminCap, shared Game
-  setUpHouse                         ──────▶ issue_operator_cap, create_house; fund_house
+  setUpHouse                         ──────▶ set_config_version, issue_operator_cap, create_house; fund_house
 a round (player + operator, Flow G)
 createRound(bet coin)                ──────▶ round::create_round      → BET_LOCKED    RoundCreated (round_id, config_version)
 drawSeed (separate tx)               ──────▶ round::draw_seed(Random, Clock) → SEEDED SeedDrawn (seed, submit_deadline_ms)
@@ -416,7 +416,7 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `main` | src/deploy.ts | `npm run deploy:testnet`: `deploy`, saves `chain/src/deployments/<PACHINKO_DEPLOYMENT>.json` | ✅ |
 | `main` / `checkResult` | src/bet.ts | `npm run bet:testnet`: player side only (create round, follow status); at SUBMITTED replays the seed, compares hashes, challenges on a mismatch; prints verdict + payout; needs a running operator | ✅ |
 | `main` | src/verifiersSetup.ts | `npm run verifiers:setup`: for each `VERIFIER_PRIVATE_KEYS` not in the pool, `fund` (stake + gas from the main key) → `joinPool` | ✅ |
-| `deploy` / `createRound` / `challenge` / `fund` / `joinPool` | src/steps.ts | the steps the scripts sign: signs a `@pachinko/chain` transaction, prints the digest, decodes the event (`deploy` = publish + create + fund house) | ✅ |
+| `deploy` / `createRound` / `challenge` / `fund` / `joinPool` | src/steps.ts | the steps the scripts sign: signs a `@pachinko/chain` transaction, prints the digest, decodes the event (`deploy` = publish + set physics version + create + fund house) | ✅ |
 | `connect` / `execute` | src/sui.ts | gRPC client + signer; sign, print digest, fail on abort, wait for indexing | ✅ |
 | `buildPackage` / `publishedPackageId` / `createdObjectId` / `readEvent` | src/sui.ts | compiled modules for publish; ids of created objects; decode BCS events | ✅ |
 | `loadEnv` | src/env.ts | settings from `.env` (`SUI_PRIVATE_KEY` required) | ✅ |

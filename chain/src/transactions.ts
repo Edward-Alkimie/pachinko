@@ -7,14 +7,21 @@ import { fromHex } from '@mysten/sui/utils'
 import type { Deployment, HouseSettings } from './deployment'
 import { toOnchainOutcomes } from './outcomes'
 
-/** Admin: give `operator` an OperatorCap and create + share the House. */
+/**
+ * Admin, once per deployment: new rounds use physics `configVersion` (a fresh Game starts at the
+ * contract's `pachinko-v0.1.0`), `operator` gets an OperatorCap, and the House is created + shared.
+ */
 export function setUpHouseTx(
-  packageId: string,
-  adminCapId: string,
+  { packageId, gameId, adminCapId }: Pick<Deployment, 'packageId' | 'gameId' | 'adminCapId'>,
   operator: string,
   house: HouseSettings,
+  configVersion: string,
 ): Transaction {
   const tx = new Transaction()
+  tx.moveCall({
+    target: `${packageId}::round::set_config_version`,
+    arguments: [tx.object(adminCapId), tx.object(gameId), tx.pure.string(configVersion)],
+  })
   tx.moveCall({
     target: `${packageId}::verification::issue_operator_cap`,
     arguments: [tx.object(adminCapId), tx.pure.address(operator)],
