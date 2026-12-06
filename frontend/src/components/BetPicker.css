@@ -1,31 +1,35 @@
-/* Bet chips + custom amount, between the ball tray and the 打つ handle */
-.bet-picker { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; color: var(--washi); }
-.bet-row { display: flex; align-items: center; gap: 6px; }
-.bet-lbl { font-size: 13px; color: #ffd9c8; margin-right: 2px; }
-.stage button.bet-chip {
-  min-width: 50px;
-  height: 34px;
-  padding: 0 6px;
-  background: var(--washi);
-  color: var(--ink);
-  border: 3px solid var(--ink);
-  font: 20px var(--font-v);
-  box-shadow: inset 0 -4px 0 0 #d8ccb0;
-}
-.stage button.bet-chip[aria-pressed='true'] { background: var(--gold-l); box-shadow: inset 0 -4px 0 0 var(--gold); }
-.stage button.bet-chip:disabled { opacity: 0.45; }
-.stage button.bet-chip:focus-visible,
-.bet-custom:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 2px; }
+/* Bet chips + custom amount, inside the cream ball tray (ink on washi, like the tray's count):
+   a label line (賭 BET + a short reason when the bet is rejected) over the chips. */
+.bet-picker { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.bet-head { display: flex; align-items: baseline; gap: 8px; height: 14px; }
+.bet-lbl { font-size: 12px; line-height: 14px; color: var(--wood-d); white-space: nowrap; }
+.bet-error { font-size: 12px; line-height: 14px; color: var(--ver-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bet-row { display: flex; align-items: center; gap: 4px; }
+.stage button.bet-chip,
 .bet-custom {
-  width: 70px;
-  height: 34px;
+  height: 30px;
   box-sizing: border-box;
-  padding: 0 6px;
-  background: var(--washi);
-  color: var(--ink);
   border: 3px solid var(--ink);
-  font: 20px var(--font-v);
+  font: 18px var(--font-v);
+  color: var(--ink);
 }
-.bet-custom[aria-invalid='true'] { border-color: var(--ver-d); background: #ffe3d9; }
-.bet-note { margin: 0; max-width: 260px; font-size: 13px; line-height: 1.3; color: #ffd9c8; }
-.bet-note.off { color: var(--gold-l); }
+.stage button.bet-chip {
+  min-width: 0;
+  padding: 0 4px;
+  background: #fffaf0;
+  box-shadow: inset 0 -3px 0 0 #d8ccb0;
+}
+.stage button.bet-chip[aria-pressed='true'] { background: var(--gold-l); box-shadow: inset 0 -3px 0 0 var(--gold); }
+.stage button.bet-chip:disabled,
+.bet-custom:disabled { opacity: 0.5; }
+.bet-custom { width: 52px; padding: 0 4px; background: #fffaf0; }
+.bet-custom::placeholder { color: #a89a7c; }
+.stage button.bet-chip[aria-invalid='true'],
+.bet-custom[aria-invalid='true'] { border-color: var(--ver); background: #ffe3d9; box-shadow: none; }
+.stage button.bet-chip:focus-visible,
+.bet-custom:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+
+/* With the bet picker in the tray, the count gets smaller digits to make room. */
+.tray:has(.bet-picker) { gap: 10px; padding: 0 12px; }
+.tray:has(.bet-picker) .tray-count .lbl { font-size: 11px; }
+.tray:has(.bet-picker) .tray-count .num { font-size: 24px; }

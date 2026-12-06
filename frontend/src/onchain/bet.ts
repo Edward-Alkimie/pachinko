@@ -36,11 +36,10 @@ export function maxBetMist(treasuryMist: bigint, multipliersBps: readonly string
   return largest > BPS ? (treasuryMist * BPS) / (largest - BPS) : null
 }
 
-/** Why `bet` can't be placed (null = fine). `max` null = no limit. */
+/** Why `bet` is rejected, in a few words (null = fine). `max` null = no limit. */
 export function betProblem(bet: bigint | null, max: bigint | null): string | null {
-  if (bet === null) return 'Enter a bet in SUI, e.g. 0.02.'
-  if (bet < MIN_BET_MIST) return `Min bet is ${formatBetSui(MIN_BET_MIST)} SUI.`
-  if (max !== null && max < MIN_BET_MIST) return 'The house is too low on funds to take a bet.'
-  if (max !== null && bet > max) return `Max bet is ${formatBetSui(max)} SUI (what the house can cover).`
+  if (bet === null) return 'Not a valid amount'
+  if (bet < MIN_BET_MIST) return `Min ${formatBetSui(MIN_BET_MIST)} SUI`
+  if (max !== null && bet > max) return 'Bet too high'
   return null
 }

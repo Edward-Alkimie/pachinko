@@ -235,16 +235,17 @@ function App() {
             </figure>
           </div>
           <div className="controls" hidden={route.view !== 'play'}>
-            <BallTray left={trayLeft} total={ballsTotal} />
-            {play && (
-              <BetPicker
-                bet={play.bet}
-                onBet={play.setBet}
-                max={play.betLimit.max}
-                loading={play.betLimit.loading}
-                disabled={play.busy}
-              />
-            )}
+            <BallTray left={trayLeft} total={ballsTotal}>
+              {play && (
+                <BetPicker
+                  bet={play.bet}
+                  onBet={play.setBet}
+                  max={play.betLimit.max}
+                  loading={play.betLimit.loading}
+                  disabled={play.busy}
+                />
+              )}
+            </BallTray>
             <LaunchHandle
               onPlay={() => play?.playBet()}
               betLabel={`${formatBetSui(betMist)} SUI`}

@@ -46,10 +46,10 @@ describe('betProblem', () => {
     expect(betProblem(MIN_BET_MIST, null)).toBeNull()
   })
 
-  it('explains what is wrong', () => {
-    expect(betProblem(null, null)).toMatch(/Enter a bet/)
-    expect(betProblem(MIN_BET_MIST - 1n, null)).toMatch(/Min bet is 0.001 SUI/)
-    expect(betProblem(50_000_000n, 42_735_042n)).toMatch(/Max bet is 0.042735042 SUI/)
-    expect(betProblem(MIN_BET_MIST, 0n)).toMatch(/too low on funds/)
+  it('says in a few words why a bet is rejected', () => {
+    expect(betProblem(null, null)).toBe('Not a valid amount')
+    expect(betProblem(MIN_BET_MIST - 1n, null)).toBe('Min 0.001 SUI')
+    expect(betProblem(50_000_000n, 42_735_042n)).toBe('Bet too high')
+    expect(betProblem(MIN_BET_MIST, 0n)).toBe('Bet too high')
   })
 })
