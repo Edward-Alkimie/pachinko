@@ -19,7 +19,7 @@ import { boardPixelSize, drawBalls, drawBoard, drawSpinners, type PocketLabels }
 import { drawParticles, drawPocketGlow, drawScoreDisplays, drawTrails } from './drawEffects'
 import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trailFor } from './effects'
 import { frameIndexAt } from './playback'
-import { formatMultiplier, pocketTiers, type PayTable } from './payTable'
+import { pocketLabels, pocketTiers, type PayTable } from './payTable'
 import { installAudioUnlock, isMuted, playFanfare, playChanceTune, playLanding, setMuted, subscribeMuted, unlockAudio } from './sound'
 import { BOARD_COLORS, FONT_DIGITS, FONT_JP } from './theme'
 
@@ -133,7 +133,7 @@ export function PachinkoCanvas({
   const labels: PocketLabels = useMemo(
     () => ({
       tiers: pocketTiers(config, payTable, active),
-      multipliers: payTable ? payTable.multipliersBps.map(formatMultiplier) : null,
+      multipliers: pocketLabels(config, payTable, active),
     }),
     [config, payTable, active],
   )

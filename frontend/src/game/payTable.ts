@@ -47,6 +47,21 @@ export function payTableFor(
   return { multipliersBps: values, betMist }
 }
 
+/**
+ * Label per pocket, or null without a pay table (pocket numbers instead). Only active pockets pay, so during
+ * a round they show their multiplier and the rest `×0`; before a round nothing is chosen yet: `?`.
+ */
+export function pocketLabels(
+  config: MachineConfig,
+  payTable: PayTable | null,
+  active: readonly number[] | null,
+): readonly string[] | null {
+  if (!payTable) return null
+  return config.pockets.map((p) =>
+    active === null ? '?' : active.includes(p.id) ? formatMultiplier(payTable.multipliersBps[p.id]) : '×0',
+  )
+}
+
 /** The round's active pockets from its seed, or null before a round (or for a seed that doesn't parse). */
 export function activeFor(config: MachineConfig, seedHex: string | null, roundId: bigint | null): number[] | null {
   if (seedHex === null || roundId === null) return null

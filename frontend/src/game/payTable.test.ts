@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
-import { activeFor, formatMultiplier, payTableFor, pocketTiers, tierOf } from './payTable'
+import { activeFor, formatMultiplier, payTableFor, pocketLabels, pocketTiers, tierOf } from './payTable'
 
 const SEED = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
 
@@ -69,5 +69,18 @@ describe('pocketTiers during a round', () => {
     const expected = ['small', 'large', 'large', 'small', 'small', 'large', 'small']
     expect(pocketTiers(DEFAULT_CONFIG, payTable, [1, 2, 5])).toEqual(expected)
     expect(pocketTiers(DEFAULT_CONFIG, null, [1, 2, 5])).toEqual(expected)
+  })
+})
+
+describe('pocketLabels', () => {
+  const payTable = { multipliersBps: new Array(7).fill(21_700), betMist: 1n }
+
+  it('shows the multiplier only on active pockets, ×0 on the rest', () => {
+    expect(pocketLabels(DEFAULT_CONFIG, payTable, [1, 2, 5])).toEqual(['×0', '×2.17', '×2.17', '×0', '×0', '×2.17', '×0'])
+  })
+
+  it('shows ? before a round, and null (pocket numbers) without a pay table', () => {
+    expect(pocketLabels(DEFAULT_CONFIG, payTable, null)).toEqual(new Array(7).fill('?'))
+    expect(pocketLabels(DEFAULT_CONFIG, null, [1, 2, 5])).toBeNull()
   })
 })
