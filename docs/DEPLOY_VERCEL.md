@@ -13,7 +13,8 @@ Your server: operator + verifier (npm run operator / npm run verifier) settle th
 
 ## 1. Project settings
 
-Import the Git repo in Vercel, then set:
+Import the Git repo in Vercel and leave Root Directory empty. The build settings are in
+[`vercel.json`](../vercel.json) at the repo root, which Vercel reads on every deploy:
 
 | Setting | Value |
 |---|---|
@@ -73,13 +74,11 @@ deployment** as `VITE_PACHINKO_DEPLOYMENT`, with the on-chain config version mat
 
 ## 4. Adding the backend later
 
-Host Django somewhere (Render, Railway, Fly.io, a VPS…), then add a `vercel.json` at the **repo root**
-(the Root Directory from §1):
+Host Django somewhere (Render, Railway, Fly.io, a VPS…), then add a `rewrites` entry to the
+repo-root `vercel.json`:
 
 ```json
-{
-  "rewrites": [{ "source": "/api/:path*", "destination": "https://YOUR-BACKEND/api/:path*" }]
-}
+"rewrites": [{ "source": "/api/:path*", "destination": "https://YOUR-BACKEND/api/:path*" }]
 ```
 
 Vercel forwards `/api/*` to Django, so the browser sees a single site. Session and CSRF cookies keep
