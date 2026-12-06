@@ -14,7 +14,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { TESTNET_EXPLORER_OBJECT, TESTNET_EXPLORER_TX } from '@pachinko/chain'
 import {
-  BET_MIST,
   canRefund,
   committeeVotes,
   replayCheck,
@@ -196,8 +195,14 @@ function ConnectedPanel({ round }: { readonly round: PlayRound }) {
         <button className="challenge" onClick={() => void refund()} disabled={!account || state.walletAction !== null}>
           {state.walletAction === 'refund'
             ? 'Confirm the refund in your wallet…'
-            : `The operator missed its deadline: refund my bet (${sui(BET_MIST)})`}
+            : `The operator missed its deadline: refund my bet (${sui(round.roundBetMist)})`}
         </button>
+      )}
+      {stage === 'final' && state.payoutCapped && (
+        <p className="hint">
+          The house couldn't cover this win ({sui(state.payoutCapped.owedMist)}), so it paid out everything it had:{' '}
+          {sui(state.payoutCapped.paidMist)}.
+        </p>
       )}
       {(stage === 'challenged' || stage === 'final') && state.dispute && (
         <div className="committee" role="group" aria-label="Committee votes">

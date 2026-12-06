@@ -4,12 +4,14 @@ import {
   Challenged,
   CommitteeSelected,
   Finalized,
+  PayoutCapped,
   Resolved,
   RoundCreated,
   Voted,
   eventType,
   fetchRoundHistory,
   findCommitteeVotes,
+  findPayoutCapped,
   findRoundByNumber,
   type EventName,
 } from '../src/events'
@@ -103,5 +105,15 @@ describe('findCommitteeVotes', () => {
 
   it('is null when no committee was drawn', async () => {
     expect(await findCommitteeVotes(fakeClient({}), PKG, ROUND)).toBeNull()
+  })
+})
+
+describe('findPayoutCapped', () => {
+  it("finds this round's PayoutCapped, or null when it was paid in full", async () => {
+    const capped = (round: string) =>
+      PayoutCapped.serialize({ round, round_id: 1, player: id('02'), owed: 300, paid: 150 }).toBytes()
+    const client = fakeClient({ PayoutCapped: [capped(OTHER), capped(ROUND)] })
+    expect(await findPayoutCapped(client, PKG, ROUND)).toMatchObject({ owed: '300', paid: '150' })
+    expect(await findPayoutCapped(fakeClient({}), PKG, ROUND)).toBeNull()
   })
 })

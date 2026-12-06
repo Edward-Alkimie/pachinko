@@ -80,6 +80,15 @@ export const Finalized = bcs.struct('Finalized', {
   result_hash: bcs.vector(bcs.u8()),
 })
 
+/** The house couldn't cover the round's win: the player got the whole treasury (`paid` < `owed`). */
+export const PayoutCapped = bcs.struct('PayoutCapped', {
+  round: bcs.Address,
+  round_id: bcs.u64(),
+  player: bcs.Address,
+  owed: bcs.u64(),
+  paid: bcs.u64(),
+})
+
 const MODULE_OF = {
   RoundCreated: 'round',
   SeedDrawn: 'round',
@@ -90,6 +99,7 @@ const MODULE_OF = {
   Voted: 'verification',
   Resolved: 'verification',
   Finalized: 'verification',
+  PayoutCapped: 'verification',
   VerifierJoined: 'committee',
   VerifierLeft: 'committee',
   VerifierSlashed: 'committee',
@@ -143,6 +153,11 @@ async function findRoundEvent<T extends { round: string }>(
 /** The round's `Finalized` event (its payout), or `null` while the round isn't final. */
 export function findFinalized(client: ClientWithCoreApi, packageId: string, roundObjectId: string) {
   return findRoundEvent(client, packageId, 'Finalized', Finalized, roundObjectId)
+}
+
+/** The round's `PayoutCapped` event (the house couldn't cover its win), or `null` if it was paid in full. */
+export function findPayoutCapped(client: ClientWithCoreApi, packageId: string, roundObjectId: string) {
+  return findRoundEvent(client, packageId, 'PayoutCapped', PayoutCapped, roundObjectId)
 }
 
 /** The round's `Resolved` event (verdict, bond award), or `null` if it was never challenged and settled. */

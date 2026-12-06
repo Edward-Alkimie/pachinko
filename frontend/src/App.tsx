@@ -33,6 +33,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AuthPanel } from './components/AuthPanel'
+import { BetPicker } from './components/BetPicker'
 import { Banzuke, BanzukeLive } from './components/Banzuke'
 import { OmikujiCard } from './components/OmikujiCard'
 import { OnchainPanel } from './components/OnchainPanel'
@@ -52,14 +53,15 @@ import { BET_MIST } from './hooks/useOnchainRound'
 import { useRound, type RoundStatus } from './hooks/useRound'
 import { usePlayRound } from './hooks/usePlayRound'
 import { useStageScale } from './hooks/useStageScale'
+import { formatBetSui } from './onchain/bet'
 import { ONCHAIN } from './onchain/deployment'
 import { getDAppKit } from './onchain/dappKit'
 import { parseRoute, routeHash, type Route } from './onchain/verify'
 import './App.css'
 
 const CONFIG = DEFAULT_CONFIG
-/** The deployment's House multipliers, shown on the board's pockets and used for its win display. */
-const PAY_TABLE = ONCHAIN.enabled ? payTableFor(CONFIG, ONCHAIN.deployment.house.multipliersBps, BET_MIST) : null
+/** The deployment's House multipliers, shown on the board's pockets (the win display uses them with the round's bet). */
+const MULTIPLIERS = ONCHAIN.enabled ? ONCHAIN.deployment.house.multipliersBps : undefined
 
 const claimKey = (seedHex: string, roundId: bigint) => `${seedHex}:${roundId}`
 
@@ -127,6 +129,9 @@ function App() {
       (await play.dAppKit.signPersonalMessage({ message: new TextEncoder().encode(message) })).signature
     void linkWallet(play.account, sign)
   }, [play, linkWallet])
+  // The bet the board's win display uses: the on-chain round's own bet (else the picked one, else the default).
+  const betMist = play?.roundBetMist ?? BET_MIST
+  const PAY_TABLE = useMemo(() => payTableFor(CONFIG, MULTIPLIERS, betMist), [betMist])
   const handleReason = !ONCHAIN.enabled
     ? ONCHAIN.reason
     : play && !play.account
@@ -231,10 +236,19 @@ function App() {
           </div>
           <div className="controls" hidden={route.view !== 'play'}>
             <BallTray left={trayLeft} total={ballsTotal} />
+            {play && (
+              <BetPicker
+                bet={play.bet}
+                onBet={play.setBet}
+                max={play.betLimit.max}
+                loading={play.betLimit.loading}
+                disabled={play.busy}
+              />
+            )}
             <LaunchHandle
-              onPlay={() => void play?.play()}
-              betLabel={`${Number(BET_MIST) / 1e9} SUI`}
-              disabled={!play || !play.account || play.busy}
+              onPlay={() => play?.playBet()}
+              betLabel={`${formatBetSui(betMist)} SUI`}
+              disabled={!play || !play.account || play.busy || play.bet === null || play.betProblem !== null}
               busy={play?.busy ?? false}
               keyboard={route.view === 'play'}
               reason={handleReason}
@@ -274,7 +288,7 @@ function App() {
               ))}
             <OmikujiCard
               wallet={play ? <WalletPanel dAppKit={play.dAppKit} /> : null}
-              betMist={BET_MIST}
+              betMist={betMist}
               settlement={play?.settlement ?? null}
             />
           </div>

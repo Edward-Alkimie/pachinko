@@ -16,15 +16,20 @@ import {
   useOnchainRound,
 } from './useOnchainRound'
 
-vi.mock('@pachinko/chain', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@pachinko/chain')>()),
+vi.mock('@pachinko/chain', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@pachinko/chain')>()
+  return {
+  ...original,
+  createRoundTx: vi.fn(original.createRoundTx),
   fetchRound: vi.fn(),
   fetchSubmission: vi.fn(),
   fetchDispute: vi.fn(),
   findFinalized: vi.fn(),
+  findPayoutCapped: vi.fn(),
   findResolved: vi.fn(),
   findCommitteeVotes: vi.fn(),
-}))
+  }
+})
 
 const id = (byte: string) => `0x${byte.repeat(32)}`
 const DEPLOYMENT: Deployment = {
@@ -131,6 +136,33 @@ describe('useOnchainRound', () => {
       resolution: null,
     })
     expect(replayCheck(result.current.state)).toBe('match')
+  })
+
+  it("bets the player's chosen amount and shows when the house couldn't cover the win", async () => {
+    const statuses = [RoundStatus.Seeded, RoundStatus.Submitted, RoundStatus.Finalized]
+    vi.mocked(chain.fetchRound).mockImplementation(async () => view(statuses.shift() ?? RoundStatus.Finalized))
+    vi.mocked(chain.fetchSubmission).mockResolvedValue(submission(HONEST_HASH))
+    vi.mocked(chain.findFinalized).mockResolvedValue({ payout: '60000000', result_hash: [7] } as Awaited<
+      ReturnType<typeof chain.findFinalized>
+    >)
+    vi.mocked(chain.findResolved).mockResolvedValue(null)
+    vi.mocked(chain.findPayoutCapped).mockResolvedValue({ owed: '90000000', paid: '60000000' } as Awaited<
+      ReturnType<typeof chain.findPayoutCapped>
+    >)
+
+    const { result } = renderHook(() => useOnchainRound(DEPLOYMENT, fakeDAppKit(), async () => HONEST_HASH))
+    await act(async () => {
+      void result.current.play(50_000_000n)
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+
+    expect(chain.createRoundTx).toHaveBeenLastCalledWith(DEPLOYMENT, 50_000_000n)
+    expect(result.current.state).toMatchObject({
+      phase: 'final',
+      betMist: 50_000_000n,
+      payoutMist: 60_000_000n,
+      payoutCapped: { owedMist: 90_000_000n, paidMist: 60_000_000n },
+    })
   })
 
   it('lets the player challenge a mismatched result and shows the verdict', async () => {

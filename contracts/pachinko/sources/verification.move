@@ -37,7 +37,6 @@ const EWrongBond: u64 = 4;
 const EWrongHouse: u64 = 5;
 const EWindowClosed: u64 = 6;
 const EWindowOpen: u64 = 7;
-const EHouseInsolvent: u64 = 8;
 const ENoDispute: u64 = 9;
 const ENotDecided: u64 = 10;
 const EOperatorsTurn: u64 = 11;
@@ -149,6 +148,17 @@ public struct Finalized has copy, drop {
     player: address,
     payout: u64,
     result_hash: vector<u8>,
+}
+
+/// The house couldn't cover the round's win, so the player got everything in the treasury instead
+/// (`paid` < `owed`; the treasury is left empty). Emitted just before that round's `Finalized`.
+public struct PayoutCapped has copy, drop {
+    round: ID,
+    round_id: u64,
+    player: address,
+    /// What the result would have paid.
+    owed: u64,
+    paid: u64,
 }
 
 // === Admin ===
@@ -430,7 +440,16 @@ fun resolve(
 fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxContext) {
     let submission: &Submission = df::borrow(round.uid(), SubmissionKey());
     let active = active_pockets(round.seed(), round.round_id(), house.multipliers_bps.length());
-    let payout = pay_out(house, bet, &submission.outcomes, &active, round.player(), ctx);
+    let (payout, owed) = pay_out(house, bet, &submission.outcomes, &active, round.player(), ctx);
+    if (payout != owed) {
+        event::emit(PayoutCapped {
+            round: object::id(round),
+            round_id: round.round_id(),
+            player: round.player(),
+            owed,
+            paid: payout,
+        });
+    };
     event::emit(Finalized {
         round: object::id(round),
         round_id: round.round_id(),
@@ -443,7 +462,9 @@ fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxCont
 /// Payout rule (docs/SPEC.md §8): each ball stakes `bet / ball_count`; a ball in one of the round's
 /// `active` pockets wins `stake × multipliers_bps[pocket] / 10_000`, any other ball (or one that never
 /// landed) pays 0. Summed in u128 and divided once, so per-ball rounding loses nothing.
-/// The bet joins the treasury and the payout is paid from it. Returns the payout.
+/// The bet joins the treasury and the payout is paid from it. If the treasury (with the bet) can't cover
+/// the payout, the player gets the whole treasury instead, so a round never gets stuck.
+/// Returns (paid, owed): they differ only when the treasury ran out.
 fun pay_out(
     house: &mut House,
     bet: Balance<SUI>,
@@ -451,7 +472,7 @@ fun pay_out(
     active: &vector<u16>,
     player: address,
     ctx: &mut TxContext,
-): u64 {
+): (u64, u64) {
     let mut total_bps: u128 = 0;
     outcomes.do_ref!(|o| {
         if (active.contains(o)) total_bps = total_bps + (house.multipliers_bps[*o as u64] as u128);
@@ -460,11 +481,12 @@ fun pay_out(
     let payout = ((bet.value() as u128) * total_bps / (ball_count * BPS)) as u64;
 
     house.treasury.join(bet);
-    assert!(house.treasury.value() >= payout, EHouseInsolvent);
-    if (payout > 0) {
-        transfer::public_transfer(coin::from_balance(house.treasury.split(payout), ctx), player);
+    let available = house.treasury.value();
+    let paid = if (available >= payout) payout else available;
+    if (paid > 0) {
+        transfer::public_transfer(coin::from_balance(house.treasury.split(paid), ctx), player);
     };
-    payout
+    (paid, payout)
 }
 
 // === Active pockets ===

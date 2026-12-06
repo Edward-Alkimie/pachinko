@@ -210,7 +210,10 @@ all are slashed, to the treasury. A slash is 1/10 of `verifier_stake`; the verif
 stake runs out. Details: `docs/CONTRACTS.md` §11.
 
 Payout: `payout = bet × Σ multipliers_bps[outcome] / (ball_count × 10 000)`, summed only over balls whose outcome is
-one of the round's 3 active pockets (§8); every other ball, and `0xFFFF`, pays 0.
+one of the round's 3 active pockets (§8); every other ball, and `0xFFFF`, pays 0. The bet joins the treasury first;
+if the treasury still can't cover `payout`, the player gets the whole treasury instead (`PayoutCapped`), so
+settlement never aborts. The page caps bets at `treasury × 10 000 / (max multiplier − 10 000)` (2.17× → treasury ÷ 1.17), the
+largest bet whose worst case the treasury can pay.
 
 Events:
 ```move
@@ -220,9 +223,10 @@ CommitteeSelected { round: ID, round_id: u64, committee: vector<address>, deadli
 Voted           { round: ID, round_id: u64, voter: address, result_hash: vector<u8> }
 Resolved        { round: ID, round_id: u64, operator_honest: bool, winner: address, award: u64, by_committee: bool, result_hash: vector<u8> }
 Finalized       { round: ID, round_id: u64, player: address, payout: u64, result_hash: vector<u8> }
+PayoutCapped    { round: ID, round_id: u64, player: address, owed: u64, paid: u64 }   // house couldn't cover: paid = whole treasury; before Finalized
 ```
 Aborts: `EInvalidHouseConfig` (0), `EWrongBallCount` (1), `EInvalidOutcome` (2), `EHashMismatch` (3),
-`EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), `EHouseInsolvent` (8),
+`EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), (8 retired: was `EHouseInsolvent`),
 `ENoDispute` (9), `ENotDecided` (10), `EOperatorsTurn` (11). Wrong status aborts with the `round` errors (§7.1).
 
 `committee` events (the verifier pool):

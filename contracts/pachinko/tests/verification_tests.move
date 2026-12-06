@@ -463,19 +463,44 @@ fun resolve_without_challenge_aborts() {
 
 // === Payout ===
 
-#[test, expected_failure(abort_code = verification::EHouseInsolvent)]
-fun finalize_aborts_when_house_cannot_pay() {
-    let mut scenario = setup();
+/// Leaves `left` MIST in the house treasury.
+fun drain_house_to(scenario: &mut Scenario, left: u64) {
     scenario.next_tx(admin());
     let cap = scenario.take_from_sender<AdminCap>();
     let mut house = scenario.take_shared<House>();
-    verification::withdraw_house(&cap, &mut house, HOUSE_FUNDS, scenario.ctx()).burn_for_testing();
+    verification::withdraw_house(&cap, &mut house, HOUSE_FUNDS - left, scenario.ctx()).burn_for_testing();
     ts::return_shared(house);
     scenario.return_to_sender(cap);
+}
 
-    submit(&mut scenario, forged_outcomes()); // pays 3 × BET, house only has the bet
+#[test]
+fun the_whole_treasury_is_paid_when_the_house_cannot_cover_the_win() {
+    let mut scenario = setup();
+    drain_house_to(&mut scenario, BET / 2);
+    submit(&mut scenario, forged_outcomes()); // owes 3 × BET; the house has 1.5 × BET with the bet
     test_helpers::advance_clock(&mut scenario, WINDOW_MS);
     finalize(&mut scenario);
+
+    // Not stuck: final, and the player got everything the treasury had.
+    scenario.next_tx(admin());
+    let round = scenario.take_shared<Round>();
+    assert_eq!(round.status(), FINALIZED);
+    ts::return_shared(round);
+    assert_received(&mut scenario, PLAYER, BET + BET / 2);
+    assert_eq!(treasury(&mut scenario), 0);
+    scenario.end();
+}
+
+#[test]
+fun a_win_the_house_can_just_cover_is_paid_in_full() {
+    let mut scenario = setup();
+    drain_house_to(&mut scenario, 2 * BET); // + the bet = 3 × BET, exactly what is owed
+    submit(&mut scenario, forged_outcomes());
+    test_helpers::advance_clock(&mut scenario, WINDOW_MS);
+    finalize(&mut scenario);
+
+    assert_received(&mut scenario, PLAYER, 3 * BET);
+    assert_eq!(treasury(&mut scenario), 0);
     scenario.end();
 }
 
