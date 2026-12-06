@@ -18,7 +18,7 @@ import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtPockets, drawArtSpin
 import { boardPixelSize, drawBalls, drawBoard, drawSpinners, type PocketLabels } from './drawBoard'
 import { drawParticles, drawPocketGlow, drawScoreDisplays, drawTrails } from './drawEffects'
 import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trailFor } from './effects'
-import { frameIndexAt } from './playback'
+import { ballsAt, frameIndexAt } from './playback'
 import { pocketLabels, pocketTiers, type PayTable } from './payTable'
 import { installAudioUnlock, isMuted, playFanfare, playChanceTune, playLanding, setMuted, subscribeMuted, unlockAudio } from './sound'
 import { BOARD_COLORS, FONT_DIGITS, FONT_JP } from './theme'
@@ -184,7 +184,7 @@ export function PachinkoCanvas({
       drawArtSpinners(ctx, art, config, scale, result ? tick : 0)
       drawArtPockets(ctx, art, config, scale, active)
       const frameIndex = result ? frameIndexAt(tick, RECORD_EVERY, result.frames.length) : -1
-      const balls = result && frameIndex >= 0 ? result.frames[frameIndex].balls : []
+      const balls = result && frameIndex >= 0 ? ballsAt(result.frames[frameIndex].balls, result.landedAtTick, tick) : []
       if (result && !reducedMotion) {
         const events = landingEvents(result.outcomes, result.landedAtTick, tick)
         const particles = events.flatMap((e) => {
@@ -210,7 +210,7 @@ export function PachinkoCanvas({
     }
 
     const frameIndex = frameIndexAt(tick, RECORD_EVERY, result.frames.length)
-    const balls = frameIndex >= 0 ? result.frames[frameIndex].balls : []
+    const balls = frameIndex >= 0 ? ballsAt(result.frames[frameIndex].balls, result.landedAtTick, tick) : []
     const events = landingEvents(result.outcomes, result.landedAtTick, tick)
     const glow = pocketGlow(events, config.pockets.length).map((g) => (reducedMotion ? g * 0.5 : g))
     drawPocketGlow(ctx, config, scale, glow, labels.tiers)

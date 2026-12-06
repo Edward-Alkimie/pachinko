@@ -23,7 +23,8 @@ const LAMP_LIT = '#ffd23f'
 const LAMP_OFF = '#3a2a2a'
 /** The two LCD frames painted in board.png (board units). */
 const LCD = { y: 169, width: 38, height: 24, left: 8, right: 74 }
-const LABEL_Y = 158
+/** Pocket labels: centred in the dark strip under the chests (art rows 154–158). */
+const LABEL_Y = 156.5
 const BANNER = { x: 28, y: 39, width: 64, height: 7.5 }
 /**
  * The chests painted in board.png, one per pocket (board units = art pixels): chest k's left edge is

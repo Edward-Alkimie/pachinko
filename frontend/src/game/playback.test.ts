@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
-import { ballsLaunched, clockTickAt, countOutcomes, frameIndexAt, tallyAt, tickAt } from './playback'
+import { ballsAt, ballsLaunched, clockTickAt, countOutcomes, frameIndexAt, tallyAt, tickAt } from './playback'
 
 describe('clockTickAt', () => {
   const clock = { baseTick: 100, baseMs: 5_000, speed: 1, paused: false }
@@ -80,5 +80,22 @@ describe('countOutcomes', () => {
   it('counts balls per pocket and the ones that never landed', () => {
     expect(countOutcomes([0, 2, 2, -1, 1, -1], 3)).toEqual({ perPocket: [1, 1, 2], never: 2 })
     expect(countOutcomes(new Array(5).fill(-1), 3)).toEqual({ perPocket: [0, 0, 0], never: 5 })
+  })
+})
+
+describe('ballsAt', () => {
+  const balls = [
+    { id: 0, x: 10, y: 147 },
+    { id: 1, x: 50, y: 80 },
+  ]
+
+  it('drops a ball that landed after its frame was recorded (the last ball of an odd-tick round)', () => {
+    // frame recorded at tick 2136; ball 0 lands at 2137, the round's last tick
+    expect(ballsAt(balls, [2137, -1], 2137)).toEqual([balls[1]])
+    expect(ballsAt(balls, [2137, -1], 2136)).toEqual(balls)
+  })
+
+  it('keeps balls that have not landed (or never land)', () => {
+    expect(ballsAt(balls, [-1, -1], 5000)).toEqual(balls)
   })
 })
