@@ -145,12 +145,15 @@ describe('VerifyPanel', () => {
         playOnBoard={landingBoard()}
         boardBusy={false}
         onClaim={vi.fn()}
-        board={{ seedHex: GOLDEN_SEED_HEX, roundId: 1n, perPocket: [3, 10, 20, 34, 20, 10, 3] }}
+        board={{ seedHex: GOLDEN_SEED_HEX, roundId: 1n, perPocket: [3, 10, 20, 34, 20, 10, 3], active: [1, 2, 5] }}
       />,
     )
     const chart = await screen.findByRole('list', { name: 'Balls per pocket' })
-    expect(within(chart).getAllByRole('listitem')).toHaveLength(7)
+    const bars = within(chart).getAllByRole('listitem')
+    expect(bars).toHaveLength(7)
     expect(within(chart).getByText('34')).toBeTruthy()
+    // the round's active pockets are highlighted, not a fixed middle one
+    expect(bars.map((b) => b.classList.contains('active'))).toEqual([false, true, true, false, false, true, false])
   }, 30_000)
 
   it('shows the seed and hashes shortened, and copies the full seed', async () => {
@@ -169,5 +172,50 @@ describe('VerifyPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy replay command' }))
     expect(writeText).toHaveBeenLastCalledWith(`npm run replay -- ${GOLDEN_SEED_HEX} 1`)
+  }, 30_000)
+
+  it('follows a round picked on the left: shows it in the box and verifies it', async () => {
+    mockSettledRound()
+    const panel = (round: bigint) => (
+      <VerifyPanel
+        deployment={DEPLOYMENT}
+        client={{} as ClientWithCoreApi}
+        initialRound={round}
+        onRoundChange={vi.fn()}
+        playOnBoard={landingBoard()}
+        boardBusy={false}
+        onClaim={vi.fn()}
+      />
+    )
+    const { rerender } = render(panel(1n))
+    await waitFor(() => expect(chain.findRoundByNumber).toHaveBeenLastCalledWith(expect.anything(), DEPLOYMENT.packageId, 1n))
+    rerender(panel(4n))
+    expect((screen.getByLabelText('Round no.') as HTMLInputElement).value).toBe('4')
+    await waitFor(() => expect(chain.findRoundByNumber).toHaveBeenLastCalledWith(expect.anything(), DEPLOYMENT.packageId, 4n))
+  }, 30_000)
+
+  it('reports a round typed on the right, and does not verify it twice when the page follows', async () => {
+    mockSettledRound()
+    vi.mocked(chain.findRoundByNumber).mockClear()
+    const onRoundChange = vi.fn()
+    const panel = (round: bigint | null) => (
+      <VerifyPanel
+        deployment={DEPLOYMENT}
+        client={{} as ClientWithCoreApi}
+        initialRound={round}
+        onRoundChange={onRoundChange}
+        playOnBoard={landingBoard()}
+        boardBusy={false}
+        onClaim={vi.fn()}
+      />
+    )
+    const { rerender } = render(panel(null))
+    fireEvent.change(screen.getByLabelText('Round no.'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    expect(onRoundChange).toHaveBeenCalledWith(3n)
+    // App selects round 3 on the left and passes it back down
+    rerender(panel(3n))
+    await waitFor(() => expect(chain.findRoundByNumber).toHaveBeenCalled())
+    expect(vi.mocked(chain.findRoundByNumber).mock.calls.filter((c) => c[2] === 3n)).toHaveLength(1)
   }, 30_000)
 })

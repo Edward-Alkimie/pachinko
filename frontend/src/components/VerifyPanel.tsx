@@ -9,7 +9,7 @@
  * chart comes from the board once it shows this round. `npm run replay` checks the same round without
  * trusting this website. Link: `#verify/<round>`.
  */
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { toHex } from '@mysten/sui/utils'
 import {
@@ -35,11 +35,13 @@ import { shortHex } from '../lib/hex'
 import { CopyValue, ReplayCommand } from './CopyValue'
 import './VerifyPanel.css'
 
-/** What the board shows: which round, and its balls per pocket so far. */
+/** What the board shows: which round, its balls per pocket so far, and its 3 paying pockets. */
 export interface BoardTally {
   readonly seedHex: string | null
   readonly roundId: bigint | null
   readonly perPocket: readonly number[]
+  /** The round's active pockets (docs/SPEC.md §8), or null when unknown. */
+  readonly active?: readonly number[] | null
 }
 
 interface Props {
@@ -126,8 +128,16 @@ export function VerifyPanel({
   const [seedError, setSeedError] = useState<string | null>(null)
   const [pasted, setPasted] = useState<PastedSeed | null>(null)
 
+  // The round picked elsewhere (the link, or YourRounds on the left): show it in the box and verify it,
+  // unless it is the round this panel just looked up itself (lookUp already verified it).
+  const lookedUp = useRef<bigint | null>(null)
   useEffect(() => {
-    if (initialRound !== null) void verify(initialRound)
+    if (initialRound === null || initialRound === lookedUp.current) return
+    lookedUp.current = initialRound
+    setInput(initialRound.toString())
+    setInputError(null)
+    setPasted(null)
+    void verify(initialRound)
   }, [initialRound, verify])
 
   useEffect(() => {
@@ -150,6 +160,7 @@ export function VerifyPanel({
     if (problem !== null) return
     const roundId = BigInt(input.trim())
     setPasted(null)
+    lookedUp.current = roundId
     onRoundChange(roundId)
     void verify(roundId)
   }
@@ -249,7 +260,7 @@ export function VerifyPanel({
           </>
         )}
 
-        {boardShowsIt && board && <PocketChart perPocket={board.perPocket} />}
+        {boardShowsIt && board && <PocketChart perPocket={board.perPocket} active={board.active ?? null} />}
 
         {chain && (
           <Report
@@ -365,17 +376,24 @@ function waitingText(result: VerifiedRound, replay: BoardReplay, boardBusy: bool
   return 'Waiting for the replay.'
 }
 
-function PocketChart({ perPocket }: { perPocket: readonly number[] }) {
+/** Balls per pocket; the round's active (paying) pockets are gold. */
+function PocketChart({ perPocket, active }: { perPocket: readonly number[]; active: readonly number[] | null }) {
   const max = Math.max(1, ...perPocket)
   return (
     <ol className="vf-pockets" aria-label="Balls per pocket">
-      {perPocket.map((n, id) => (
-        <li key={id} className="vf-pk">
-          <span className="vf-n">{n}</span>
-          <span className="vf-bar" style={{ height: `${Math.round((n / max) * 64) + 2}px` }} aria-hidden="true" />
-          <span className="vf-m">#{id}</span>
-        </li>
-      ))}
+      {perPocket.map((n, id) => {
+        const pays = active?.includes(id) ?? false
+        return (
+          <li key={id} className={pays ? 'vf-pk active' : 'vf-pk'}>
+            <span className="vf-n">{n}</span>
+            <span className="vf-bar" style={{ height: `${Math.round((n / max) * 64) + 2}px` }} aria-hidden="true" />
+            <span className="vf-m">
+              #{id}
+              {pays && <span className="visually-hidden"> (pays)</span>}
+            </span>
+          </li>
+        )
+      })}
     </ol>
   )
 }

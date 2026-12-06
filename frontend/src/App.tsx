@@ -310,11 +310,11 @@ function App() {
               deployment={verify.deployment}
               client={verify.client}
               initialRound={route.round}
-              onRoundChange={(round) => showRoute({ view: 'verify', round })}
+              onRoundChange={(round) => goTo({ view: 'verify', round })}
               playOnBoard={playReplay}
               onClaim={reportClaim}
               boardBusy={status === 'simulating' || status === 'playing'}
-              board={{ seedHex: state.seedHex, roundId: state.roundId, perPocket: tally.perPocket }}
+              board={{ seedHex: state.seedHex, roundId: state.roundId, perPocket: tally.perPocket, active }}
             />
           ) : (
             <>
