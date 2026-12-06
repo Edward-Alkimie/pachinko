@@ -138,4 +138,8 @@ if FRONTEND_DIST.is_dir():
 # (secure cookies, CSRF origin checks). Only when a proxy is declared, so it can't be forged locally.
 if REST_FRAMEWORK["NUM_PROXIES"] > 0:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Wallet popups (e.g. Slush's web wallet) talk back to the page through window.opener. Django's default
+# COOP "same-origin" cuts that link once Django serves the page; keep popups this page opens linked.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
