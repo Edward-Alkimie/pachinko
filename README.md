@@ -1,8 +1,8 @@
 # Project Pachinko
 
 Physics-decided, replay-verifiable pachinko on Sui. See `docs/` for the spec and plan
-(`docs/ARCHITECTURE.md` maps how the parts connect). Hosting the web page on Vercel:
-`docs/DEPLOY_VERCEL.md`.
+(`docs/ARCHITECTURE.md` maps how the parts connect). Hosting everything on Railway:
+`docs/DEPLOY_RAILWAY.md`.
 
 ## How it works
 

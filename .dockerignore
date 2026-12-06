@@ -1,0 +1,14 @@
+# Keep secrets, local state and build output out of the Docker build context.
+.env
+.env.*
+.git
+**/node_modules
+**/dist
+**/coverage
+backend/.venv
+backend/db.sqlite3
+backend/staticfiles
+**/__pycache__
+contracts/**/build
+sakura-pachinko
+docs

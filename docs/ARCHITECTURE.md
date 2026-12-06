@@ -117,6 +117,9 @@ App ─ useAuth() ─▶ services/auth.ts ──▶ <base>api/* ──▶ :8000/
         │            fetchMe / login / register / logout   (sets Origin = backend)
         └▶ <AuthPanel state + actions>: form when signed out, "Signed in as …" when signed in
 
+production (Railway, docs/DEPLOY_RAILWAY.md): no Vite proxy. Django serves the built page itself
+(WhiteNoise, FRONTEND_DIST → /), so <base>api/* is the same origin and the session cookie still works.
+
 calls                                        backend view
 GET  /api/auth/csrf      ──────────▶ CsrfView      sets csrftoken cookie
 POST /api/auth/register  ──────────▶ RegisterView  RegisterSerializer → validate_password → create_user → login
