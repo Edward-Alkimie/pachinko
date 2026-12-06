@@ -34,11 +34,12 @@ const FINALIZED: u8 = 4;
 /// Staked verifiers in the pool (the committee draws 3 of them).
 fun verifiers(): vector<address> { vector[@0x51, @0x52, @0x53, @0x54] }
 
-/// Pocket multipliers: 3×, 1×, 0.5×, 0, 0.5×, 1×, 3×.
-fun multipliers(): vector<u64> { vector[30_000, 10_000, 5_000, 0, 5_000, 10_000, 30_000] }
+/// Pocket multipliers: 3×, 0, 3×. Only 3 pockets, so all of them are active whatever the seed and
+/// the payouts below are fixed; the active-pocket draw is tested with 7 pockets at the end.
+fun multipliers(): vector<u64> { vector[30_000, 0, 30_000] }
 
 /// The result the arbiter confirms: 3× + 0 + 3× + none = 6× over 4 balls → 1.5 × BET.
-fun honest_outcomes(): vector<u16> { vector[0, 3, 6, NONE] }
+fun honest_outcomes(): vector<u16> { vector[0, 1, 2, NONE] }
 
 const HONEST_PAYOUT: u64 = 1_500;
 
@@ -48,14 +49,17 @@ fun forged_outcomes(): vector<u16> { vector[0, 0, 0, 0] }
 // === Scenario steps ===
 
 /// Package, operator cap, funded house, and one seeded round for PLAYER.
-fun setup(): Scenario {
+fun setup(): Scenario { setup_with(multipliers()) }
+
+/// `setup` with other pocket multipliers (their count is the number of pockets).
+fun setup_with(multipliers: vector<u64>): Scenario {
     let mut scenario = test_helpers::begin();
     scenario.next_tx(admin());
     let cap = scenario.take_from_sender<AdminCap>();
     verification::issue_operator_cap(&cap, OPERATOR, scenario.ctx());
     verification::create_house(
         &cap,
-        multipliers(),
+        multipliers,
         BALLS,
         OPERATOR_BOND,
         CHALLENGER_BOND,
@@ -764,5 +768,43 @@ fun joining_twice_aborts() {
     let mut scenario = setup();
     join_pool(&mut scenario, verifiers()[0], VERIFIER_STAKE);
     join_pool(&mut scenario, verifiers()[0], VERIFIER_STAKE);
+    scenario.end();
+}
+
+// === Active pockets (docs/SPEC.md §8) ===
+
+#[test]
+fun active_pockets_match_physics_test_vectors() {
+    // physics/tests/pockets.test.ts: activePockets(seed 000102…1f, round, 7)
+    let seed = x"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    assert_eq!(verification::active_pockets(&seed, 1, 7), vector[1, 2, 5]);
+    assert_eq!(verification::active_pockets(&seed, 2, 7), vector[0, 4, 6]);
+    assert_eq!(verification::active_pockets(&seed, 42, 7), vector[0, 1, 6]);
+}
+
+#[test, expected_failure(abort_code = verification::EInvalidHouseConfig)]
+fun house_with_fewer_pockets_than_active_aborts() {
+    let scenario = setup_with(vector[10_000, 10_000]);
+    scenario.end();
+}
+
+#[test]
+fun only_balls_in_the_rounds_active_pockets_pay() {
+    // 7 pockets at a flat 2×; the round's active pockets come from its seed.
+    let mut scenario = setup_with(vector[20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 20_000]);
+    scenario.next_tx(admin());
+    let round = scenario.take_shared<Round>();
+    let active = verification::active_pockets(round.seed(), round.round_id(), 7);
+    ts::return_shared(round);
+    let mut miss = 0;
+    while (active.contains(&miss)) miss = miss + 1;
+
+    submit(&mut scenario, vector[active[0], active[2], miss, NONE]);
+    test_helpers::advance_clock(&mut scenario, WINDOW_MS);
+    finalize(&mut scenario);
+
+    // 2 hits × 2× over 4 balls = 1 × BET; the miss and the unlanded ball pay nothing.
+    assert_received(&mut scenario, PLAYER, BET);
+    assert_eq!(treasury(&mut scenario), HOUSE_FUNDS);
     scenario.end();
 }

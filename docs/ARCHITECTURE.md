@@ -280,6 +280,7 @@ The board is hidden on this view but stays mounted, so a round being played keep
 | `OUTCOME_NONE` | runRound.ts | constant `-1` (ball never landed) | everyone reading outcomes | ✅ |
 | `encodeRoundResult` | hash.ts | {version, seed, roundId, outcomes} → bytes | hashRoundResult, (later) contract | ✅ |
 | `hashRoundResult` | hash.ts | same → SHA-256 hex | runRound, backend, verifier | ✅ |
+| `activePockets` / `ACTIVE_POCKETS` | pockets.ts | (seed, roundId, pocketCount) → the round's 3 paying pockets, ascending (SPEC §8; same as `verification::active_pockets`) | contract mirror, (next) frontend | ✅ |
 
 ### `frontend/`
 

@@ -52,6 +52,10 @@ const RESULT_TAG: vector<u8> = b"PACHINKO-RESULT-V1";
 const BPS: u128 = 10_000;
 /// 100×. Keeps `bet × Σ multipliers` far inside u128.
 const MAX_MULTIPLIER_BPS: u64 = 1_000_000;
+/// Pockets that pay in each round (docs/SPEC.md §8; `ACTIVE_POCKETS` in physics).
+const ACTIVE_POCKETS: u64 = 3;
+/// Domain tag of the active-pocket draw (docs/SPEC.md §8).
+const POCKETS_TAG: vector<u8> = b"PACHINKO-POCKETS-V1";
 
 // === Objects ===
 
@@ -166,7 +170,8 @@ public fun create_house(
     vote_window_ms: u64,
     ctx: &mut TxContext,
 ) {
-    assert!(!multipliers_bps.is_empty(), EInvalidHouseConfig);
+    let pockets = multipliers_bps.length();
+    assert!(pockets >= ACTIVE_POCKETS && pockets < (OUTCOME_NONE as u64), EInvalidHouseConfig);
     assert!(multipliers_bps.all!(|m| *m <= MAX_MULTIPLIER_BPS), EInvalidHouseConfig);
     assert!(balls_per_round > 0, EInvalidHouseConfig);
     assert!(operator_bond > 0 && challenger_bond > 0 && verifier_stake > 0, EInvalidHouseConfig);
@@ -424,7 +429,8 @@ fun resolve(
 /// Pays the player from the stored result and emits `Finalized`.
 fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxContext) {
     let submission: &Submission = df::borrow(round.uid(), SubmissionKey());
-    let payout = pay_out(house, bet, &submission.outcomes, round.player(), ctx);
+    let active = active_pockets(round.seed(), round.round_id(), house.multipliers_bps.length());
+    let payout = pay_out(house, bet, &submission.outcomes, &active, round.player(), ctx);
     event::emit(Finalized {
         round: object::id(round),
         round_id: round.round_id(),
@@ -434,20 +440,21 @@ fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxCont
     });
 }
 
-/// Placeholder payout rule (open decision in docs/CONTRACTS.md §6–7): each ball stakes
-/// `bet / ball_count` and wins `stake × multipliers_bps[pocket] / 10_000`; a ball that never
-/// landed pays 0. Summed in u128 and divided once, so per-ball rounding loses nothing.
+/// Payout rule (docs/SPEC.md §8): each ball stakes `bet / ball_count`; a ball in one of the round's
+/// `active` pockets wins `stake × multipliers_bps[pocket] / 10_000`, any other ball (or one that never
+/// landed) pays 0. Summed in u128 and divided once, so per-ball rounding loses nothing.
 /// The bet joins the treasury and the payout is paid from it. Returns the payout.
 fun pay_out(
     house: &mut House,
     bet: Balance<SUI>,
     outcomes: &vector<u16>,
+    active: &vector<u16>,
     player: address,
     ctx: &mut TxContext,
 ): u64 {
     let mut total_bps: u128 = 0;
     outcomes.do_ref!(|o| {
-        if (*o != OUTCOME_NONE) total_bps = total_bps + (house.multipliers_bps[*o as u64] as u128);
+        if (active.contains(o)) total_bps = total_bps + (house.multipliers_bps[*o as u64] as u128);
     });
     let ball_count = outcomes.length() as u128;
     let payout = ((bet.value() as u128) * total_bps / (ball_count * BPS)) as u64;
@@ -458,6 +465,40 @@ fun pay_out(
         transfer::public_transfer(coin::from_balance(house.treasury.split(payout), ctx), player);
     };
     payout
+}
+
+// === Active pockets ===
+
+/// The round's `ACTIVE_POCKETS` paying pockets, ascending (docs/SPEC.md §8; same as `activePockets`
+/// in physics). Drawn from the round seed, so nobody picks them:
+///   digest = sha2_256("PACHINKO-POCKETS-V1" ‖ seed ‖ u64 BE round_id)
+///   partial Fisher–Yates over 0..pocket_count; step i uses u32 BE digest[4i..4i+4] mod (n − i)
+public fun active_pockets(seed: &vector<u8>, round_id: u64, pocket_count: u64): vector<u16> {
+    assert!(pocket_count >= ACTIVE_POCKETS && pocket_count < (OUTCOME_NONE as u64), EInvalidHouseConfig);
+    let mut bytes = POCKETS_TAG;
+    bytes.append(*seed);
+    append_be(&mut bytes, round_id);
+    let digest = hash::sha2_256(bytes);
+
+    let mut ids = vector::tabulate!(pocket_count, |i| i as u16);
+    ACTIVE_POCKETS.do!(|i| {
+        let at = 4 * i;
+        let word = ((digest[at] as u64) << 24) | ((digest[at + 1] as u64) << 16)
+            | ((digest[at + 2] as u64) << 8) | (digest[at + 3] as u64);
+        ids.swap(i, i + word % (pocket_count - i));
+    });
+    let mut active = vector::tabulate!(ACTIVE_POCKETS, |i| ids[i]);
+    // Insertion sort of the 3 picks.
+    let mut i = 1;
+    while (i < ACTIVE_POCKETS) {
+        let mut j = i;
+        while (j > 0 && active[j - 1] > active[j]) {
+            active.swap(j - 1, j);
+            j = j - 1;
+        };
+        i = i + 1;
+    };
+    active
 }
 
 // === Result hash ===
