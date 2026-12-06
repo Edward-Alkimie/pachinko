@@ -14,7 +14,7 @@ import type { MachineConfig, RoundResult } from '@pachinko/physics'
 import { RECORD_EVERY } from '../hooks/useRound'
 import { bellRingTimeline, reachedChance } from './bells'
 import { pickChanceTune } from './tunes'
-import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtSpinners, type BoardArt } from './drawArt'
+import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtPockets, drawArtSpinners, type BoardArt } from './drawArt'
 import { boardPixelSize, drawBalls, drawBoard, drawSpinners, type PocketLabels } from './drawBoard'
 import { drawParticles, drawPocketGlow, drawScoreDisplays, drawTrails } from './drawEffects'
 import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trailFor } from './effects'
@@ -31,6 +31,8 @@ interface Props {
   tick?: number
   /** House multipliers and bet, for pocket labels and the win display (null = unknown). */
   payTable?: PayTable | null
+  /** The round's 3 paying pockets (from its seed), or null before a round. */
+  active?: readonly number[] | null
   /** Pixels per centimetre. */
   scale?: number
 }
@@ -110,7 +112,14 @@ interface StaticLayer {
   readonly canvas: HTMLCanvasElement
 }
 
-export function PachinkoCanvas({ config, result = null, tick = 0, payTable = null, scale = DEFAULT_SCALE }: Props) {
+export function PachinkoCanvas({
+  config,
+  result = null,
+  tick = 0,
+  payTable = null,
+  active = null,
+  scale = DEFAULT_SCALE,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const staticLayer = useRef<StaticLayer | null>(null)
   const size = boardPixelSize(config, scale)
@@ -123,10 +132,10 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
 
   const labels: PocketLabels = useMemo(
     () => ({
-      tiers: pocketTiers(config, payTable),
+      tiers: pocketTiers(config, payTable, active),
       multipliers: payTable ? payTable.multipliersBps.map(formatMultiplier) : null,
     }),
-    [config, payTable],
+    [config, payTable, active],
   )
 
   useEffect(installAudioUnlock, [])
@@ -173,6 +182,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     // Sakura's look: the art, sprites at the physics positions and angles, and its overlay.
     if (art) {
       drawArtSpinners(ctx, art, config, scale, result ? tick : 0)
+      drawArtPockets(ctx, art, config, scale, active)
       const frameIndex = result ? frameIndexAt(tick, RECORD_EVERY, result.frames.length) : -1
       const balls = result && frameIndex >= 0 ? result.frames[frameIndex].balls : []
       if (result && !reducedMotion) {
@@ -188,6 +198,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
         landed: result ? liveScore(result.outcomes, result.landedAtTick, tick, payTable).landed : 0,
         bellRings: frameIndex >= 0 ? (bellTimeline[frameIndex] ?? 0) : 0,
         multipliers: labels.multipliers,
+        active,
       })
       return
     }
@@ -216,8 +227,8 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
       })
       drawParticles(ctx, config, scale, particles)
     }
-    drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable))
-  }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion, fontsReady, art, bellTimeline])
+    drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable, active))
+  }, [config, result, tick, payTable, active, scale, size.width, size.height, labels, reducedMotion, fontsReady, art, bellTimeline])
 
   // Sounds: chimes for balls that landed since the previous frame, a random Japanese tune when the bells reach CHANCE,
   // a fanfare once all are down.

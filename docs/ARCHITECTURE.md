@@ -178,7 +178,7 @@ runRound(seed, round_id)  (physics/, off-chain)
 submitResult(outcomes, hash, bond)   ──────▶ verification::submit_result → SUBMITTED  ResultSubmitted (deadline_ms)
                                               └─ result_hash = sha2_256(SPEC §3 bytes) must match
 wait until deadline_ms
-finalize                             ──────▶ verification::finalize → pay_out → FINALIZED   Finalized (payout)
+finalize                             ──────▶ verification::finalize → active_pockets(seed) → pay_out → FINALIZED   Finalized (payout)
 ```
 
 Dispute path (Move tests; live in Flow G with `OPERATOR_CHEAT`): `challenge` before `deadline_ms` → CHALLENGED →
@@ -390,7 +390,8 @@ Design + state machine: `docs/CONTRACTS.md`. Shared interface: `docs/SPEC.md` §
 | `finalize` | verification | after the window: `pay_out`, operator bond back (→ FINALIZED) | Kiana | ✅ |
 | `resolve_by_admin` | verification | fallback after the vote deadline, only if the committee is undecided: admin posts correct outcomes → `resolve` | Kiana | ✅ |
 | `resolve` → `committee::settle` | verification, committee | hash compare decides; bonds (committee: winner + half the loser's; fallback: winner takes both); rewards and slashes the drawn verifiers; `pay_out` (→ FINALIZED) | Kiana | ✅ |
-| `pay_out` | verification | placeholder payout rule (one function) | Kiana | ✅ |
+| `active_pockets` | verification | (seed, round_id, pocket_count) → the round's 3 paying pockets (same as physics `activePockets`) | Kiana | ✅ |
+| `pay_out` | verification | payout rule: Σ multipliers of the balls in the round's active pockets (SPEC §8) | Kiana | ✅ |
 | `result_hash` | verification | SPEC §3 bytes → `sha2_256` (same as `hashRoundResult`) | Kiana | ✅ |
 | `submitted_hash` / `treasury_value` / `pool` / `dispute` | verification | reads: stored result hash, house balance, verifier pool, open dispute | Kiana | ✅ |
 

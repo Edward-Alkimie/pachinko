@@ -124,14 +124,16 @@ export interface LiveScore {
 
 /**
  * Balls landed so far and the winnings they add up to. Uses the contract's payout rule
- * (`bet × Σ multipliers / (balls × 10 000)`, rounded down), so once every ball is down it equals the
- * payout of an honest round on that House.
+ * (`bet × Σ multipliers / (balls × 10 000)` over the balls in the round's active pockets, rounded down),
+ * so once every ball is down it equals the payout of an honest round on that House.
+ * Without `active` (null) no ball pays, since the paying pockets aren't known.
  */
 export function liveScore(
   outcomes: readonly number[],
   landedAtTick: readonly number[],
   tick: number,
   payTable: PayTable | null,
+  active: readonly number[] | null = null,
 ): LiveScore {
   let landed = 0
   let totalBps = 0n
@@ -139,7 +141,7 @@ export function liveScore(
     const landedAt = landedAtTick[ballId]
     if (pocket < 0 || landedAt < 0 || landedAt > tick) return
     landed++
-    if (payTable) totalBps += BigInt(payTable.multipliersBps[pocket])
+    if (payTable && active?.includes(pocket)) totalBps += BigInt(payTable.multipliersBps[pocket])
   })
   const total = outcomes.length
   const winMist =

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG, spinnerAngle } from '@pachinko/physics'
-import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtSpinners, type BoardArt } from './drawArt'
+import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtPockets, drawArtSpinners, type BoardArt } from './drawArt'
 import { fakeContext, near } from './fakeContext'
 
 const img = (name: string) => ({ name }) as unknown as HTMLImageElement
@@ -82,5 +82,28 @@ describe('drawArtOverlay', () => {
     expect(lamps(10).lit).toBe(3 * bells)
     expect(lamps(10).texts).toContain('大当たり CHANCE!')
     expect(lamps(14).texts).toContain('10/10')
+  })
+})
+
+describe('drawArtPockets', () => {
+  // drawImage(board, sx, sy, sw, sh, dx, dy, dw, dh): the chest copied from pocket `from` to pocket `to`.
+  const chest = (from: number, to: number) => [ART.board, 9 + 15 * from, 144, 13, 10, (9 + 15 * to) * S, 144 * S, 13 * S, 10 * S]
+
+  it("copies the art's gold chest onto each active pocket and a brown one over an inactive middle", () => {
+    const f = fakeContext()
+    drawArtPockets(f.ctx, ART, DEFAULT_CONFIG, S, [1, 2, 5])
+    expect(f.named('drawImage').map((c) => c.args)).toEqual([chest(3, 1), chest(3, 2), chest(2, 3), chest(3, 5)])
+  })
+
+  it('leaves the gold middle chest when it is active', () => {
+    const f = fakeContext()
+    drawArtPockets(f.ctx, ART, DEFAULT_CONFIG, S, [0, 3, 6])
+    expect(f.named('drawImage').map((c) => c.args)).toEqual([chest(3, 0), chest(3, 6)])
+  })
+
+  it('makes every chest brown before a round (the middle one too)', () => {
+    const f = fakeContext()
+    drawArtPockets(f.ctx, ART, DEFAULT_CONFIG, S, null)
+    expect(f.named('drawImage').map((c) => c.args)).toEqual([chest(2, 3)])
   })
 })

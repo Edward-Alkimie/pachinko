@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
-import { formatMultiplier, payTableFor, pocketTiers, tierOf } from './payTable'
+import { activeFor, formatMultiplier, payTableFor, pocketTiers, tierOf } from './payTable'
+
+const SEED = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
 
 describe('tierOf', () => {
   it('sorts pockets into 小 / 中 / 大 by multiplier', () => {
@@ -46,5 +48,26 @@ describe('pocketTiers', () => {
     expect(pocketTiers(DEFAULT_CONFIG, payTable)).toEqual([
       'small', 'medium', 'medium', 'large', 'medium', 'medium', 'small',
     ])
+  })
+})
+
+describe('activeFor', () => {
+  it("is the round's active pockets (docs/SPEC.md §8 test vector)", () => {
+    expect(activeFor(DEFAULT_CONFIG, SEED, 1n)).toEqual([1, 2, 5])
+  })
+
+  it('is null before a round or for a bad seed', () => {
+    expect(activeFor(DEFAULT_CONFIG, null, 1n)).toBeNull()
+    expect(activeFor(DEFAULT_CONFIG, SEED, null)).toBeNull()
+    expect(activeFor(DEFAULT_CONFIG, 'abc', 1n)).toBeNull()
+  })
+})
+
+describe('pocketTiers during a round', () => {
+  it('makes the active pockets 大 and the rest 小, whatever the multipliers', () => {
+    const payTable = { multipliersBps: new Array(7).fill(21_700), betMist: 1n }
+    const expected = ['small', 'large', 'large', 'small', 'small', 'large', 'small']
+    expect(pocketTiers(DEFAULT_CONFIG, payTable, [1, 2, 5])).toEqual(expected)
+    expect(pocketTiers(DEFAULT_CONFIG, null, [1, 2, 5])).toEqual(expected)
   })
 })

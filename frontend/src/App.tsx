@@ -45,7 +45,7 @@ import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
 import { formatSui, liveScore } from './game/effects'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
-import { payTableFor } from './game/payTable'
+import { activeFor, payTableFor } from './game/payTable'
 import { ballsLaunched, tallyAt } from './game/playback'
 import { useAuth } from './hooks/useAuth'
 import { BET_MIST } from './hooks/useOnchainRound'
@@ -107,6 +107,8 @@ function App() {
   }, [])
   const { state, start, controls: replay } = useRound(CONFIG)
   const { result, tick, status } = state
+  // The round's 3 paying pockets, drawn from the same seed as the launches (docs/SPEC.md §8).
+  const active = useMemo(() => activeFor(CONFIG, state.seedHex, state.roundId), [state.seedHex, state.roundId])
   const isBusy = status === 'simulating'
   const playSeed = useCallback((seedHex: string, roundId: bigint) => void start(seedHex, roundId), [start])
   // On-chain and Verify rounds also need the replay's hash, to compare with the chain. It arrives
@@ -135,8 +137,8 @@ function App() {
   const tally = result
     ? tallyAt(result.outcomes, result.landedAtTick, tick, CONFIG.pockets.length)
     : { perPocket: CONFIG.pockets.map(() => 0), landed: 0 }
-  // The topper's win display: what the landed balls pay so far, from the House's pay table.
-  const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE).winMist : 0n
+  // The topper's win display: what the landed balls in active pockets pay so far, from the House's pay table.
+  const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE, active).winMist : 0n
   const win = PAY_TABLE && winMist !== null ? formatSui(winMist) : '—'
   const ballsTotal = CONFIG.timing.ballsPerRound
   const trayLeft = result ? ballsTotal - ballsLaunched(tick, CONFIG.timing) : ballsTotal
@@ -216,11 +218,14 @@ function App() {
             <span className="lantern l" aria-hidden="true" />
             <span className="lantern r" aria-hidden="true" />
             <figure className="board">
-              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
+              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} active={active} />
               <figcaption>
                 <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in
                 your browser from the round's seed. Seeds come from Sui randomness; the operator must report exactly
-                what the board shows.
+                what the board shows.{' '}
+                {active
+                  ? `This round pays only pockets ${active.map((p) => `#${p}`).join(', ')} (gold), drawn from the same seed.`
+                  : 'Each round, 3 pockets drawn from its seed pay; the rest pay nothing.'}
               </figcaption>
             </figure>
           </div>

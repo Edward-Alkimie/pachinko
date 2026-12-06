@@ -25,6 +25,12 @@ const LAMP_OFF = '#3a2a2a'
 const LCD = { y: 169, width: 38, height: 24, left: 8, right: 74 }
 const LABEL_Y = 158
 const BANNER = { x: 28, y: 39, width: 64, height: 7.5 }
+/**
+ * The chests painted in board.png, one per pocket (board units = art pixels): chest k's left edge is
+ * `CHEST.left + k · CHEST.step`. The art paints pocket 3's chest gold (in the prototype the middle pocket was
+ * the jackpot); every other chest is brown.
+ */
+const CHEST = { left: 9, step: 15, top: 144, width: 13, height: 10, gold: 3, brown: 2 }
 
 export function drawArtBoard(ctx: CanvasRenderingContext2D, art: BoardArt, config: MachineConfig, scale: number) {
   ctx.imageSmoothingEnabled = false
@@ -48,6 +54,31 @@ export function drawArtSpinners(
     ctx.drawImage(s.sprite === 'taiko' ? art.taiko : art.pinwheel, -half, -half, SPINNER_SPRITE * scale, SPINNER_SPRITE * scale)
     ctx.restore()
   }
+}
+
+/**
+ * Gold chests mark the round's active pockets: each one gets the gold chest (copied from the art's middle
+ * pocket), and the middle pocket gets a brown chest whenever it isn't active, including before a round
+ * (`active` null, every chest brown). So gold only ever means "pays this round". Drawn under the balls.
+ */
+export function drawArtPockets(
+  ctx: CanvasRenderingContext2D,
+  art: BoardArt,
+  config: MachineConfig,
+  scale: number,
+  active: readonly number[] | null,
+) {
+  const { left, step, top, width, height } = CHEST
+  const chest = (from: number, to: number) =>
+    ctx.drawImage(art.board, left + from * step, top, width, height, (left + to * step) * scale, top * scale, width * scale, height * scale)
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  config.pockets.forEach((_, k) => {
+    const paying = active?.includes(k) ?? false
+    if (paying && k !== CHEST.gold) chest(CHEST.gold, k)
+    if (!paying && k === CHEST.gold) chest(CHEST.brown, k)
+  })
+  ctx.restore()
 }
 
 /** The ball sprite centred on each ball, snapped to whole pixels (crisp). */
@@ -78,6 +109,8 @@ export interface ArtOverlay {
   readonly bellRings: number
   /** ×n per pocket from the House's pay table, or null (pocket numbers instead). */
   readonly multipliers: readonly string[] | null
+  /** The round's active pockets (gold labels, the others dimmed; gold chests: `drawArtPockets`), or null before a round (all plain). */
+  readonly active?: readonly number[] | null
 }
 
 /** What sakura-pachinko layers over the art: bell lamps, pocket labels, the two LCDs and the CHANCE banner. */
@@ -95,7 +128,8 @@ export function drawArtOverlay(ctx: CanvasRenderingContext2D, config: MachineCon
     }
   }
 
-  // Pocket labels: one per pocket column, the middle one gold.
+  // Pocket labels: one per pocket column. During a round its active pockets are gold, the rest dimmed;
+  // before a round all plain.
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.font = `20px ${FONT_DIGITS}`
@@ -103,7 +137,8 @@ export function drawArtOverlay(ctx: CanvasRenderingContext2D, config: MachineCon
   const last = config.pockets.length - 1
   config.pockets.forEach((p, k) => {
     const x = k < last ? p.xMax - column / 2 : p.xMin + column / 2
-    ctx.fillStyle = k === Math.floor(last / 2) ? '#e8b84a' : '#f4ecd8'
+    const gold = o.active?.includes(k) ?? false
+    ctx.fillStyle = gold ? '#e8b84a' : o.active ? '#8a7f6c' : '#f4ecd8'
     ctx.fillText(o.multipliers ? o.multipliers[k] : `#${k}`, x * scale, LABEL_Y * scale)
   })
 
