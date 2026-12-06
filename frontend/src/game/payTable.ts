@@ -1,8 +1,9 @@
 /**
- * The House's payout table as the board shows it: a multiplier and a tier (小 / 中 / 大) per pocket.
+ * The House's payout table as the board shows it: a multiplier and a tier (小 / 中 / 大) per pocket, and the
+ * round's 3 active pockets (docs/SPEC.md §8): only balls in those pay.
  * Display only: the contract pays from its own `multipliers_bps`; this mirrors the deployment's copy.
  */
-import type { MachineConfig } from '@pachinko/physics'
+import { activePockets, parseSeed, type MachineConfig } from '@pachinko/physics'
 
 /** Basis points: 10 000 = 1×. Same unit as the contract's `multipliers_bps`. */
 export const BPS = 10_000
@@ -46,7 +47,40 @@ export function payTableFor(
   return { multipliersBps: values, betMist }
 }
 
-/** Tier per pocket; every pocket is 中 when there is no pay table. */
-export function pocketTiers(config: MachineConfig, payTable: PayTable | null): readonly Tier[] {
+/**
+ * Label per pocket, or null without a pay table (pocket numbers instead). Only active pockets pay, so during
+ * a round they show their multiplier and the rest `×0`; before a round nothing is chosen yet: `?`.
+ */
+export function pocketLabels(
+  config: MachineConfig,
+  payTable: PayTable | null,
+  active: readonly number[] | null,
+): readonly string[] | null {
+  if (!payTable) return null
+  return config.pockets.map((p) =>
+    active === null ? '?' : active.includes(p.id) ? formatMultiplier(payTable.multipliersBps[p.id]) : '×0',
+  )
+}
+
+/** The round's active pockets from its seed, or null before a round (or for a seed that doesn't parse). */
+export function activeFor(config: MachineConfig, seedHex: string | null, roundId: bigint | null): number[] | null {
+  if (seedHex === null || roundId === null) return null
+  try {
+    return activePockets(parseSeed(seedHex), roundId, config.pockets.length)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Tier per pocket. During a round: 大 for its active pockets, 小 for the rest (they pay nothing).
+ * Before a round: by multiplier, or every pocket 中 when there is no pay table.
+ */
+export function pocketTiers(
+  config: MachineConfig,
+  payTable: PayTable | null,
+  active: readonly number[] | null = null,
+): readonly Tier[] {
+  if (active) return config.pockets.map((p) => (active.includes(p.id) ? 'large' : 'small'))
   return config.pockets.map((p) => (payTable ? tierOf(payTable.multipliersBps[p.id]) : 'medium'))
 }

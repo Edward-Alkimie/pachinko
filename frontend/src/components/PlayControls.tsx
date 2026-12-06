@@ -2,7 +2,7 @@
  * The Sakura cabinet's play controls under the board: the ball tray (balls not yet launched) and the
  * 打つ launch handle, which plays an on-chain round on click or Space.
  */
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import './PlayControls.css'
 
 /** Elements where Space already means something (typing, pressing that control). */
@@ -66,14 +66,26 @@ export function LaunchHandle({ onPlay, betLabel, disabled, busy, keyboard, reaso
 
 const TRAY_ICONS = 4
 
-/** The tray: balls still waiting to be launched this round. */
-export function BallTray({ left, total }: { readonly left: number; readonly total: number }) {
+/**
+ * The tray: balls still waiting to be launched this round. `children` (the bet picker on the Play view)
+ * take the place of the ball icons; the count stays on the right.
+ */
+export function BallTray({
+  left,
+  total,
+  children,
+}: {
+  readonly left: number
+  readonly total: number
+  readonly children?: ReactNode
+}) {
   const lit = total > 0 ? Math.ceil((left / total) * TRAY_ICONS) : 0
   return (
     <div className="tray" role="group" aria-label="Ball tray">
-      {Array.from({ length: TRAY_ICONS }, (_, i) => (
-        <span key={i} className={i < lit ? 'tray-ball' : 'tray-ball empty'} aria-hidden="true" />
-      ))}
+      {children ??
+        Array.from({ length: TRAY_ICONS }, (_, i) => (
+          <span key={i} className={i < lit ? 'tray-ball' : 'tray-ball empty'} aria-hidden="true" />
+        ))}
       <div className="tray-count">
         <div className="lbl" lang="ja">
           玉 BALLS

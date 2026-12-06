@@ -130,6 +130,11 @@ export function parseSubmission(value: Uint8Array): SubmissionView {
   }
 }
 
+/** SUI in the House treasury (what payouts are paid from). */
+export function parseHouseTreasury(houseContent: Uint8Array): bigint {
+  return BigInt(HouseBcs.parse(houseContent).treasury)
+}
+
 /** Addresses in the House's verifier pool. */
 export function parsePoolMembers(houseContent: Uint8Array): string[] {
   return HouseBcs.parse(houseContent).pool.members
@@ -174,6 +179,12 @@ export async function fetchDispute(
     name: { type: `${d.packageId}::verification::DisputeKey`, bcs: new Uint8Array([0]) },
   })
   return parseDispute(dynamicField.value.bcs)
+}
+
+/** SUI in the deployment's House treasury. */
+export async function fetchHouseTreasury(client: ClientWithCoreApi, d: Deployment): Promise<bigint> {
+  const { object } = await client.core.getObject({ objectId: d.houseId, include: { content: true } })
+  return parseHouseTreasury(object.content)
 }
 
 /** Addresses currently in the deployment's verifier pool. */

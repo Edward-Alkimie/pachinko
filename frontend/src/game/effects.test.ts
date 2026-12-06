@@ -103,10 +103,19 @@ describe('liveScore', () => {
   const payTable = { multipliersBps: [5_000, 10_000, 20_000, 100_000, 20_000, 10_000, 5_000], betMist: 10_000_000n }
 
   it('counts landed balls and adds up winnings with the contract payout rule', () => {
-    // bet × Σ multipliers / (3 balls × 10 000): pocket 2 is 2×, pocket 5 is 1×
-    expect(liveScore(OUTCOMES, LANDED_AT, 99, payTable)).toEqual({ landed: 0, total: 3, winMist: 0n })
-    expect(liveScore(OUTCOMES, LANDED_AT, 100, payTable)).toEqual({ landed: 1, total: 3, winMist: 6_666_666n })
-    expect(liveScore(OUTCOMES, LANDED_AT, 200, payTable)).toEqual({ landed: 2, total: 3, winMist: 10_000_000n })
+    // bet × Σ multipliers / (3 balls × 10 000): pocket 2 is 2×, pocket 5 is 1×, both active
+    const active = [2, 4, 5]
+    expect(liveScore(OUTCOMES, LANDED_AT, 99, payTable, active)).toEqual({ landed: 0, total: 3, winMist: 0n })
+    expect(liveScore(OUTCOMES, LANDED_AT, 100, payTable, active)).toEqual({ landed: 1, total: 3, winMist: 6_666_666n })
+    expect(liveScore(OUTCOMES, LANDED_AT, 200, payTable, active)).toEqual({ landed: 2, total: 3, winMist: 10_000_000n })
+  })
+
+  it("pays only balls in the round's active pockets", () => {
+    // pocket 5 is not active this time: only pocket 2's 2× counts
+    expect(liveScore(OUTCOMES, LANDED_AT, 200, payTable, [0, 2, 6]).winMist).toBe(6_666_666n)
+    expect(liveScore(OUTCOMES, LANDED_AT, 200, payTable, [0, 1, 6]).winMist).toBe(0n)
+    // active pockets unknown: nothing is counted as paying
+    expect(liveScore(OUTCOMES, LANDED_AT, 200, payTable, null)).toEqual({ landed: 2, total: 3, winMist: 0n })
   })
 
   it('has no winnings without a pay table', () => {

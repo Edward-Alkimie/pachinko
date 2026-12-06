@@ -37,6 +37,22 @@ export function clockTickAt(clock: PlaybackClock, nowMs: number, tickHz: number)
  * the first recording there's nothing to show yet → -1.
  * After the last frame we keep showing the last one.
  */
+/**
+ * The balls to draw at `tick`: the recorded frame's balls, minus any that have landed by then. Frames are
+ * recorded every `recordEvery` ticks, so a ball that lands between two recordings (e.g. the last ball of a
+ * round ending on an odd tick, after the last recording) would otherwise stay drawn above its pocket.
+ */
+export function ballsAt<B extends { readonly id: number }>(
+  frameBalls: readonly B[],
+  landedAtTick: readonly number[],
+  tick: number,
+): B[] {
+  return frameBalls.filter((b) => {
+    const landedAt = landedAtTick[b.id]
+    return landedAt === undefined || landedAt < 0 || landedAt > tick
+  })
+}
+
 export function frameIndexAt(tick: number, recordEvery: number, frameCount: number): number {
   const index = Math.floor(tick / recordEvery) - 1
   return Math.min(index, frameCount - 1)

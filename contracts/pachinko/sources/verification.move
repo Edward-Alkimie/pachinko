@@ -37,7 +37,6 @@ const EWrongBond: u64 = 4;
 const EWrongHouse: u64 = 5;
 const EWindowClosed: u64 = 6;
 const EWindowOpen: u64 = 7;
-const EHouseInsolvent: u64 = 8;
 const ENoDispute: u64 = 9;
 const ENotDecided: u64 = 10;
 const EOperatorsTurn: u64 = 11;
@@ -52,6 +51,10 @@ const RESULT_TAG: vector<u8> = b"PACHINKO-RESULT-V1";
 const BPS: u128 = 10_000;
 /// 100×. Keeps `bet × Σ multipliers` far inside u128.
 const MAX_MULTIPLIER_BPS: u64 = 1_000_000;
+/// Pockets that pay in each round (docs/SPEC.md §8; `ACTIVE_POCKETS` in physics).
+const ACTIVE_POCKETS: u64 = 3;
+/// Domain tag of the active-pocket draw (docs/SPEC.md §8).
+const POCKETS_TAG: vector<u8> = b"PACHINKO-POCKETS-V1";
 
 // === Objects ===
 
@@ -147,6 +150,17 @@ public struct Finalized has copy, drop {
     result_hash: vector<u8>,
 }
 
+/// The house couldn't cover the round's win, so the player got everything in the treasury instead
+/// (`paid` < `owed`; the treasury is left empty). Emitted just before that round's `Finalized`.
+public struct PayoutCapped has copy, drop {
+    round: ID,
+    round_id: u64,
+    player: address,
+    /// What the result would have paid.
+    owed: u64,
+    paid: u64,
+}
+
 // === Admin ===
 
 /// Gives `recipient` an `OperatorCap`.
@@ -166,7 +180,8 @@ public fun create_house(
     vote_window_ms: u64,
     ctx: &mut TxContext,
 ) {
-    assert!(!multipliers_bps.is_empty(), EInvalidHouseConfig);
+    let pockets = multipliers_bps.length();
+    assert!(pockets >= ACTIVE_POCKETS && pockets < (OUTCOME_NONE as u64), EInvalidHouseConfig);
     assert!(multipliers_bps.all!(|m| *m <= MAX_MULTIPLIER_BPS), EInvalidHouseConfig);
     assert!(balls_per_round > 0, EInvalidHouseConfig);
     assert!(operator_bond > 0 && challenger_bond > 0 && verifier_stake > 0, EInvalidHouseConfig);
@@ -424,7 +439,17 @@ fun resolve(
 /// Pays the player from the stored result and emits `Finalized`.
 fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxContext) {
     let submission: &Submission = df::borrow(round.uid(), SubmissionKey());
-    let payout = pay_out(house, bet, &submission.outcomes, round.player(), ctx);
+    let active = active_pockets(round.seed(), round.round_id(), house.multipliers_bps.length());
+    let (payout, owed) = pay_out(house, bet, &submission.outcomes, &active, round.player(), ctx);
+    if (payout != owed) {
+        event::emit(PayoutCapped {
+            round: object::id(round),
+            round_id: round.round_id(),
+            player: round.player(),
+            owed,
+            paid: payout,
+        });
+    };
     event::emit(Finalized {
         round: object::id(round),
         round_id: round.round_id(),
@@ -434,30 +459,68 @@ fun settle(round: &Round, house: &mut House, bet: Balance<SUI>, ctx: &mut TxCont
     });
 }
 
-/// Placeholder payout rule (open decision in docs/CONTRACTS.md §6–7): each ball stakes
-/// `bet / ball_count` and wins `stake × multipliers_bps[pocket] / 10_000`; a ball that never
-/// landed pays 0. Summed in u128 and divided once, so per-ball rounding loses nothing.
-/// The bet joins the treasury and the payout is paid from it. Returns the payout.
+/// Payout rule (docs/SPEC.md §8): each ball stakes `bet / ball_count`; a ball in one of the round's
+/// `active` pockets wins `stake × multipliers_bps[pocket] / 10_000`, any other ball (or one that never
+/// landed) pays 0. Summed in u128 and divided once, so per-ball rounding loses nothing.
+/// The bet joins the treasury and the payout is paid from it. If the treasury (with the bet) can't cover
+/// the payout, the player gets the whole treasury instead, so a round never gets stuck.
+/// Returns (paid, owed): they differ only when the treasury ran out.
 fun pay_out(
     house: &mut House,
     bet: Balance<SUI>,
     outcomes: &vector<u16>,
+    active: &vector<u16>,
     player: address,
     ctx: &mut TxContext,
-): u64 {
+): (u64, u64) {
     let mut total_bps: u128 = 0;
     outcomes.do_ref!(|o| {
-        if (*o != OUTCOME_NONE) total_bps = total_bps + (house.multipliers_bps[*o as u64] as u128);
+        if (active.contains(o)) total_bps = total_bps + (house.multipliers_bps[*o as u64] as u128);
     });
     let ball_count = outcomes.length() as u128;
     let payout = ((bet.value() as u128) * total_bps / (ball_count * BPS)) as u64;
 
     house.treasury.join(bet);
-    assert!(house.treasury.value() >= payout, EHouseInsolvent);
-    if (payout > 0) {
-        transfer::public_transfer(coin::from_balance(house.treasury.split(payout), ctx), player);
+    let available = house.treasury.value();
+    let paid = if (available >= payout) payout else available;
+    if (paid > 0) {
+        transfer::public_transfer(coin::from_balance(house.treasury.split(paid), ctx), player);
     };
-    payout
+    (paid, payout)
+}
+
+// === Active pockets ===
+
+/// The round's `ACTIVE_POCKETS` paying pockets, ascending (docs/SPEC.md §8; same as `activePockets`
+/// in physics). Drawn from the round seed, so nobody picks them:
+///   digest = sha2_256("PACHINKO-POCKETS-V1" ‖ seed ‖ u64 BE round_id)
+///   partial Fisher–Yates over 0..pocket_count; step i uses u32 BE digest[4i..4i+4] mod (n − i)
+public fun active_pockets(seed: &vector<u8>, round_id: u64, pocket_count: u64): vector<u16> {
+    assert!(pocket_count >= ACTIVE_POCKETS && pocket_count < (OUTCOME_NONE as u64), EInvalidHouseConfig);
+    let mut bytes = POCKETS_TAG;
+    bytes.append(*seed);
+    append_be(&mut bytes, round_id);
+    let digest = hash::sha2_256(bytes);
+
+    let mut ids = vector::tabulate!(pocket_count, |i| i as u16);
+    ACTIVE_POCKETS.do!(|i| {
+        let at = 4 * i;
+        let word = ((digest[at] as u64) << 24) | ((digest[at + 1] as u64) << 16)
+            | ((digest[at + 2] as u64) << 8) | (digest[at + 3] as u64);
+        ids.swap(i, i + word % (pocket_count - i));
+    });
+    let mut active = vector::tabulate!(ACTIVE_POCKETS, |i| ids[i]);
+    // Insertion sort of the 3 picks.
+    let mut i = 1;
+    while (i < ACTIVE_POCKETS) {
+        let mut j = i;
+        while (j > 0 && active[j - 1] > active[j]) {
+            active.swap(j - 1, j);
+            j = j - 1;
+        };
+        i = i + 1;
+    };
+    active
 }
 
 // === Result hash ===

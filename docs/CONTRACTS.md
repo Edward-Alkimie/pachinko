@@ -116,11 +116,23 @@ One per state change: `RoundCreated`, `SeedDrawn` (+ `submit_deadline_ms`), `Ref
 (a settled dispute also emits `Finalized`), `Finalized`, `CommitteeSelected`, `Voted`, and from `committee`
 (the pool): `VerifierJoined`, `VerifierLeft`, `VerifierSlashed`. Fields: `docs/SPEC.md` §7.
 
-## 6. Payout (placeholder, one function: `verification::pay_out`)
+## 6. Payout (one function: `verification::pay_out`)
 
 ```
-payout = bet × Σ multipliers_bps[outcome_i] / (ball_count × 10_000)      (outcome -1 pays 0)
+active = active_pockets(seed, round_id, pocket_count)                   (3 pockets, docs/SPEC.md §8)
+payout = bet × Σ multipliers_bps[outcome_i] / (ball_count × 10_000)      (only balls in active; others and -1 pay 0)
 ```
+
+Each round only its 3 active pockets pay. They are drawn from the round's own seed, so the operator can't pick
+them and anyone can recompute them. With a flat multiplier `M` on every pocket, a ball pays with probability
+exactly 3/7 whatever the board, so the return to players is `3M/7` (2.17× → 93%) and no longer shifts when the
+board changes.
+
+**House can't cover a win:** the bet joins the treasury first. If the treasury still can't pay the result, the
+player gets everything in the treasury and `PayoutCapped { owed, paid }` is emitted. A round never gets stuck.
+The treasury is then empty until the admin funds it again. The page keeps players clear of this by capping bets
+at treasury ÷ 1.17 (the worst case pays 2.17×, so 1.17× of profit); it can only happen to someone calling the
+contract directly, or with several big rounds open at once.
 
 Each ball stakes `bet / ball_count`. The sum is taken in `u128` and divided once at the end, so
 nothing is lost to rounding on every ball. Multipliers are capped at `MAX_MULTIPLIER_BPS` (100×) so
@@ -154,8 +166,8 @@ deterministic, every dispute has one correct answer.
 
 | # | Question | Placeholder now |
 |---|---|---|
-| 1 | Real multipliers / RTP per pocket (Phase 4 odds) | admin-set `multipliers_bps`; pool funding agreed (§6) |
-| 2 | Payout cap, and checking that the house can cover a bet when it is placed | none: `finalize` aborts (`EHouseInsolvent`) until the house is funded |
+| 1 | Real multipliers / RTP per pocket (Phase 4 odds) | 3 active pockets per round (§6, SPEC §8); multipliers admin-set, default flat 2.17× ≈ 93% to players |
+| 2 | Payout cap, and checking that the house can cover a bet when it is placed | **decided:** if the house can't cover a win, the player gets the whole treasury (`PayoutCapped`, §6); the page caps bets at treasury ÷ 1.17. No on-chain max bet |
 | 3 | `withdraw_house` can take funds that pending rounds need | admin is trusted for now |
 | 4 | Timeout if the operator never submits, or the arbiter never resolves (Phase 3 fallback) | operator: refund after the round's submit window (§11.4, built; the player pays its gas, and the bonded `take_round` fix is designed but not built). Arbiter never resolving after a failed committee: still waits |
 | 5 | Committee of staked verifiers (2-of-3) replacing `AdminCap` arbitration | built in Move (§11); verifier node, page and testnet run next |

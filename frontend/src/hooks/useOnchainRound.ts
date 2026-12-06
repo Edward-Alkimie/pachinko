@@ -35,6 +35,7 @@ import {
   fetchSubmission,
   findCommitteeVotes,
   findFinalized,
+  findPayoutCapped,
   findResolved,
   refundUnsubmittedTx,
   type Deployment,
@@ -42,7 +43,7 @@ import {
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import type { AppDAppKit } from '../onchain/dappKit'
 
-/** Bet per on-chain round: 0.01 SUI. */
+/** Default bet per on-chain round: 0.01 SUI (the player can pick another: `play(betMist)`). */
 export const BET_MIST = 10_000_000n
 const POLL_MS = 1_500
 
@@ -113,6 +114,10 @@ export interface OnchainState {
   readonly challengeDigest: string | null
   readonly refundDigest: string | null
   readonly payoutMist: bigint | null
+  /** This round's bet (set when it is placed). */
+  readonly betMist: bigint | null
+  /** The house couldn't cover the win: the player got the whole treasury (`paid`) instead of `owed`. */
+  readonly payoutCapped: { readonly owedMist: bigint; readonly paidMist: bigint } | null
   /** Set when the round was challenged and settled. */
   readonly resolution: Resolution | null
   readonly error: string | null
@@ -137,6 +142,8 @@ const INITIAL: OnchainState = {
   challengeDigest: null,
   refundDigest: null,
   payoutMist: null,
+  betMist: null,
+  payoutCapped: null,
   resolution: null,
   error: null,
 }
@@ -297,9 +304,10 @@ export function useOnchainRound(
       }
       if (phase === 'final') {
         // A challenge can be settled between two polls, so always look for a verdict.
-        const [finalized, resolved] = await Promise.all([
+        const [finalized, resolved, capped] = await Promise.all([
           findFinalized(client, deployment.packageId, objectId),
           findResolved(client, deployment.packageId, objectId),
+          findPayoutCapped(client, deployment.packageId, objectId),
         ])
         // The status can be read a moment before the event is indexed: try again next poll.
         if (!finalized) return { settled: false, seedPlayed }
@@ -323,6 +331,7 @@ export function useOnchainRound(
           ...s,
           phase,
           payoutMist: BigInt(finalized.payout),
+          payoutCapped: capped ? { owedMist: BigInt(capped.owed), paidMist: BigInt(capped.paid) } : null,
           paidHash: toHex(Uint8Array.from(finalized.result_hash)),
           resolution,
           dispute: dispute ?? s.dispute,
@@ -355,11 +364,11 @@ export function useOnchainRound(
     [poll],
   )
 
-  const play = useCallback(async () => {
+  const play = useCallback(async (betMist: bigint = BET_MIST) => {
     const myRun = ++runId.current
-    setState({ ...INITIAL, phase: 'signing' })
+    setState({ ...INITIAL, phase: 'signing', betMist })
     try {
-      const result = await dAppKit.signAndExecuteTransaction({ transaction: createRoundTx(deployment, BET_MIST) })
+      const result = await dAppKit.signAndExecuteTransaction({ transaction: createRoundTx(deployment, betMist) })
       const tx = result.Transaction ?? result.FailedTransaction
       if (!tx.status.success) throw new Error(`bet failed: ${JSON.stringify(tx.status.error)}`)
 

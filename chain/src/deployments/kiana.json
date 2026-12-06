@@ -1,24 +1,24 @@
 {
   "network": "testnet",
-  "packageId": "0xb7c0780f2dc848aca879fccfb7428506dadca6646b7b00f70f8f8bf69f8bba2a",
-  "gameId": "0x8ab0a464cbafbaff86e530925a2415e2be627b1e0e89e50138e833181238570f",
-  "houseId": "0x493bc3decd71e81d1569af29482fd2fe28b2044e56c94251e195c21dc78a6cd8",
-  "adminCapId": "0xbde81a0a65f774bc6d5b431eb8dbdea09e2998a21c33e071968f5927864112a6",
-  "operatorCapId": "0x42de8a8573c316fe28d88e9ba713ac90205d745ef750ecfc8fd2f6db0de38f4a",
+  "packageId": "0x2eabcf4eef3095ed3b2c6a5c390ab5bccf62b1f5a78ad3f87a29b3ff795c25d1",
+  "gameId": "0xc781c27125e5614ede5f865155e3de3a21f71318e3d577d81ed920c5bc99a268",
+  "houseId": "0x9f5843d1aa824151ca1b06d35065b22f593ac3dcf3c99c8e7eb7610d3f0117d4",
+  "adminCapId": "0x23b75afaa3f3eb4600fbf03a0c3ba9fe8a45975f699d0a509ae4b4c809138362",
+  "operatorCapId": "0x09b07d0f44058fb18c9344e8983b42eda0d9a0ec56349ac3ed4315f9c07035df",
   "house": {
     "multipliersBps": [
-      "10000",
-      "10000",
-      "10000",
-      "10000",
-      "10000",
-      "10000",
-      "10000"
+      "21700",
+      "21700",
+      "21700",
+      "21700",
+      "21700",
+      "21700",
+      "21700"
     ],
     "ballsPerRound": "100",
     "operatorBondMist": "10000000",
     "challengerBondMist": "10000000",
-    "challengeWindowMs": "30000",
+    "challengeWindowMs": "40000",
     "verifierStakeMist": "100000000",
     "voteWindowMs": "60000"
   }

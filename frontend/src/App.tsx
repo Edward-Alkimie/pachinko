@@ -33,6 +33,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { DEFAULT_CONFIG } from '@pachinko/physics'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AuthPanel } from './components/AuthPanel'
+import { BetPicker } from './components/BetPicker'
 import { Banzuke, BanzukeLive } from './components/Banzuke'
 import { OmikujiCard } from './components/OmikujiCard'
 import { OnchainPanel } from './components/OnchainPanel'
@@ -45,21 +46,22 @@ import { SeedInput } from './components/SeedInput'
 import { VerifyPanel } from './components/VerifyPanel'
 import { formatSui, liveScore } from './game/effects'
 import { PachinkoCanvas } from './game/PachinkoCanvas'
-import { payTableFor } from './game/payTable'
+import { activeFor, payTableFor } from './game/payTable'
 import { ballsLaunched, tallyAt } from './game/playback'
 import { useAuth } from './hooks/useAuth'
 import { BET_MIST } from './hooks/useOnchainRound'
 import { useRound, type RoundStatus } from './hooks/useRound'
 import { usePlayRound } from './hooks/usePlayRound'
 import { useStageScale } from './hooks/useStageScale'
+import { formatBetSui } from './onchain/bet'
 import { ONCHAIN } from './onchain/deployment'
 import { getDAppKit } from './onchain/dappKit'
 import { parseRoute, routeHash, type Route } from './onchain/verify'
 import './App.css'
 
 const CONFIG = DEFAULT_CONFIG
-/** The deployment's House multipliers, shown on the board's pockets and used for its win display. */
-const PAY_TABLE = ONCHAIN.enabled ? payTableFor(CONFIG, ONCHAIN.deployment.house.multipliersBps, BET_MIST) : null
+/** The deployment's House multipliers, shown on the board's pockets (the win display uses them with the round's bet). */
+const MULTIPLIERS = ONCHAIN.enabled ? ONCHAIN.deployment.house.multipliersBps : undefined
 
 const claimKey = (seedHex: string, roundId: bigint) => `${seedHex}:${roundId}`
 
@@ -107,6 +109,8 @@ function App() {
   }, [])
   const { state, start, controls: replay } = useRound(CONFIG)
   const { result, tick, status } = state
+  // The round's 3 paying pockets, drawn from the same seed as the launches (docs/SPEC.md §8).
+  const active = useMemo(() => activeFor(CONFIG, state.seedHex, state.roundId), [state.seedHex, state.roundId])
   const isBusy = status === 'simulating'
   const playSeed = useCallback((seedHex: string, roundId: bigint) => void start(seedHex, roundId), [start])
   // On-chain and Verify rounds also need the replay's hash, to compare with the chain. It arrives
@@ -125,6 +129,9 @@ function App() {
       (await play.dAppKit.signPersonalMessage({ message: new TextEncoder().encode(message) })).signature
     void linkWallet(play.account, sign)
   }, [play, linkWallet])
+  // The bet the board's win display uses: the on-chain round's own bet (else the picked one, else the default).
+  const betMist = play?.roundBetMist ?? BET_MIST
+  const PAY_TABLE = useMemo(() => payTableFor(CONFIG, MULTIPLIERS, betMist), [betMist])
   const handleReason = !ONCHAIN.enabled
     ? ONCHAIN.reason
     : play && !play.account
@@ -135,8 +142,8 @@ function App() {
   const tally = result
     ? tallyAt(result.outcomes, result.landedAtTick, tick, CONFIG.pockets.length)
     : { perPocket: CONFIG.pockets.map(() => 0), landed: 0 }
-  // The topper's win display: what the landed balls pay so far, from the House's pay table.
-  const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE).winMist : 0n
+  // The topper's win display: what the landed balls in active pockets pay so far, from the House's pay table.
+  const winMist = result ? liveScore(result.outcomes, result.landedAtTick, tick, PAY_TABLE, active).winMist : 0n
   const win = PAY_TABLE && winMist !== null ? formatSui(winMist) : '—'
   const ballsTotal = CONFIG.timing.ballsPerRound
   const trayLeft = result ? ballsTotal - ballsLaunched(tick, CONFIG.timing) : ballsTotal
@@ -216,20 +223,33 @@ function App() {
             <span className="lantern l" aria-hidden="true" />
             <span className="lantern r" aria-hidden="true" />
             <figure className="board">
-              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} />
+              <PachinkoCanvas config={CONFIG} result={result} tick={tick} payTable={PAY_TABLE} active={active} />
               <figcaption>
                 <strong>{state.roundId === null ? 'The board' : `Round #${state.roundId}`}</strong> · simulated in
                 your browser from the round's seed. Seeds come from Sui randomness; the operator must report exactly
-                what the board shows.
+                what the board shows.{' '}
+                {active
+                  ? `This round pays only pockets ${active.map((p) => `#${p}`).join(', ')} (gold), drawn from the same seed.`
+                  : 'Each round, 3 pockets drawn from its seed pay; the rest pay nothing.'}
               </figcaption>
             </figure>
           </div>
           <div className="controls" hidden={route.view !== 'play'}>
-            <BallTray left={trayLeft} total={ballsTotal} />
+            <BallTray left={trayLeft} total={ballsTotal}>
+              {play && (
+                <BetPicker
+                  bet={play.bet}
+                  onBet={play.setBet}
+                  max={play.betLimit.max}
+                  loading={play.betLimit.loading}
+                  disabled={play.busy}
+                />
+              )}
+            </BallTray>
             <LaunchHandle
-              onPlay={() => void play?.play()}
-              betLabel={`${Number(BET_MIST) / 1e9} SUI`}
-              disabled={!play || !play.account || play.busy}
+              onPlay={() => play?.playBet()}
+              betLabel={`${formatBetSui(betMist)} SUI`}
+              disabled={!play || !play.account || play.busy || play.bet === null || play.betProblem !== null}
               busy={play?.busy ?? false}
               keyboard={route.view === 'play'}
               reason={handleReason}
@@ -269,7 +289,7 @@ function App() {
               ))}
             <OmikujiCard
               wallet={play ? <WalletPanel dAppKit={play.dAppKit} /> : null}
-              betMist={BET_MIST}
+              betMist={betMist}
               settlement={play?.settlement ?? null}
             />
           </div>

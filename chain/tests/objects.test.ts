@@ -1,6 +1,6 @@
 import { fromHex } from '@mysten/sui/utils'
 import { describe, expect, it } from 'vitest'
-import { RoundStatus, parseDispute, parseRound, parseSubmission } from '../src/objects'
+import { RoundStatus, parseDispute, parseHouseTreasury, parsePoolMembers, parseRound, parseSubmission } from '../src/objects'
 
 // Real BCS bytes read from testnet. The Round: round 1 of the 2026-11-21 deployment (package 0xfee9…e202),
 // seeded, with its submit deadline. The Submission: the honest run of 2026-11-17 (layout unchanged since).
@@ -27,6 +27,22 @@ const DISPUTE_BCS = [
   '3ea215efe10e44d7f8112524e994f3fcf686afdce8910663758488b191a771823ea215efe10e44d7f8112524e994f3fc',
   'f686afdce89106630000',
 ].join('')
+
+// A House as Move serializes it (printed by a Move unit test with `bcs::to_bytes`): 3 pockets at 2.17×, 100 balls,
+// treasury 0.05 SUI, empty verifier pool.
+const HOUSE_BCS = [
+  '8fac4aefdc1ae21c00f745605297041e0f39667844068e3757d587c8039d1e3f80f0fa020000000003c4540000000000',
+  '00c454000000000000c45400000000000064000000000000000a000000000000000b0000000000000030750000000000',
+  '0060ea0000000000001400000000000000004b91c69db001e4d18e0c79058e6b83167d016a3ff50d13f17f35d3ef9e32',
+  'fe5f0000000000000000',
+].join('')
+
+describe('parseHouseTreasury', () => {
+  it('reads the treasury in Move field order', () => {
+    expect(parseHouseTreasury(fromHex(HOUSE_BCS))).toBe(50_000_000n)
+    expect(parsePoolMembers(fromHex(HOUSE_BCS))).toEqual([])
+  })
+})
 
 describe('parseRound', () => {
   it('decodes a seeded testnet round with its submit deadline', () => {

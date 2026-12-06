@@ -14,12 +14,12 @@ import type { MachineConfig, RoundResult } from '@pachinko/physics'
 import { RECORD_EVERY } from '../hooks/useRound'
 import { bellRingTimeline, reachedChance } from './bells'
 import { pickChanceTune } from './tunes'
-import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtSpinners, type BoardArt } from './drawArt'
+import { drawArtBalls, drawArtBoard, drawArtOverlay, drawArtPockets, drawArtSpinners, type BoardArt } from './drawArt'
 import { boardPixelSize, drawBalls, drawBoard, drawSpinners, type PocketLabels } from './drawBoard'
 import { drawParticles, drawPocketGlow, drawScoreDisplays, drawTrails } from './drawEffects'
 import { landedBetween, landingEvents, liveScore, particlesFor, pocketGlow, trailFor } from './effects'
-import { frameIndexAt } from './playback'
-import { formatMultiplier, pocketTiers, type PayTable } from './payTable'
+import { ballsAt, frameIndexAt } from './playback'
+import { pocketLabels, pocketTiers, type PayTable } from './payTable'
 import { installAudioUnlock, isMuted, playFanfare, playChanceTune, playLanding, setMuted, subscribeMuted, unlockAudio } from './sound'
 import { BOARD_COLORS, FONT_DIGITS, FONT_JP } from './theme'
 
@@ -31,6 +31,8 @@ interface Props {
   tick?: number
   /** House multipliers and bet, for pocket labels and the win display (null = unknown). */
   payTable?: PayTable | null
+  /** The round's 3 paying pockets (from its seed), or null before a round. */
+  active?: readonly number[] | null
   /** Pixels per centimetre. */
   scale?: number
 }
@@ -110,7 +112,14 @@ interface StaticLayer {
   readonly canvas: HTMLCanvasElement
 }
 
-export function PachinkoCanvas({ config, result = null, tick = 0, payTable = null, scale = DEFAULT_SCALE }: Props) {
+export function PachinkoCanvas({
+  config,
+  result = null,
+  tick = 0,
+  payTable = null,
+  active = null,
+  scale = DEFAULT_SCALE,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const staticLayer = useRef<StaticLayer | null>(null)
   const size = boardPixelSize(config, scale)
@@ -123,10 +132,10 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
 
   const labels: PocketLabels = useMemo(
     () => ({
-      tiers: pocketTiers(config, payTable),
-      multipliers: payTable ? payTable.multipliersBps.map(formatMultiplier) : null,
+      tiers: pocketTiers(config, payTable, active),
+      multipliers: pocketLabels(config, payTable, active),
     }),
-    [config, payTable],
+    [config, payTable, active],
   )
 
   useEffect(installAudioUnlock, [])
@@ -173,8 +182,9 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     // Sakura's look: the art, sprites at the physics positions and angles, and its overlay.
     if (art) {
       drawArtSpinners(ctx, art, config, scale, result ? tick : 0)
+      drawArtPockets(ctx, art, config, scale, active)
       const frameIndex = result ? frameIndexAt(tick, RECORD_EVERY, result.frames.length) : -1
-      const balls = result && frameIndex >= 0 ? result.frames[frameIndex].balls : []
+      const balls = result && frameIndex >= 0 ? ballsAt(result.frames[frameIndex].balls, result.landedAtTick, tick) : []
       if (result && !reducedMotion) {
         const events = landingEvents(result.outcomes, result.landedAtTick, tick)
         const particles = events.flatMap((e) => {
@@ -188,6 +198,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
         landed: result ? liveScore(result.outcomes, result.landedAtTick, tick, payTable).landed : 0,
         bellRings: frameIndex >= 0 ? (bellTimeline[frameIndex] ?? 0) : 0,
         multipliers: labels.multipliers,
+        active,
       })
       return
     }
@@ -199,7 +210,7 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
     }
 
     const frameIndex = frameIndexAt(tick, RECORD_EVERY, result.frames.length)
-    const balls = frameIndex >= 0 ? result.frames[frameIndex].balls : []
+    const balls = frameIndex >= 0 ? ballsAt(result.frames[frameIndex].balls, result.landedAtTick, tick) : []
     const events = landingEvents(result.outcomes, result.landedAtTick, tick)
     const glow = pocketGlow(events, config.pockets.length).map((g) => (reducedMotion ? g * 0.5 : g))
     drawPocketGlow(ctx, config, scale, glow, labels.tiers)
@@ -216,8 +227,8 @@ export function PachinkoCanvas({ config, result = null, tick = 0, payTable = nul
       })
       drawParticles(ctx, config, scale, particles)
     }
-    drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable))
-  }, [config, result, tick, payTable, scale, size.width, size.height, labels, reducedMotion, fontsReady, art, bellTimeline])
+    drawScoreDisplays(ctx, config, scale, liveScore(result.outcomes, result.landedAtTick, tick, payTable, active))
+  }, [config, result, tick, payTable, active, scale, size.width, size.height, labels, reducedMotion, fontsReady, art, bellTimeline])
 
   // Sounds: chimes for balls that landed since the previous frame, a random Japanese tune when the bells reach CHANCE,
   // a fanfare once all are down.

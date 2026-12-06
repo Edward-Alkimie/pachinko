@@ -24,7 +24,8 @@ Shared contract between frontend, physics-service, backend and verifier.
 - Seed: 32 bytes, written as 64 hex chars (optional `0x`). Real rounds: from `sui::random`.
 - `bytes = HMAC-SHA256(key = seed, msg)` where `msg` (13 bytes) =
   `round_id` u64 big-endian ‖ `ball_id` u32 big-endian ‖ `event_id` u8.
-- `event_id`: `0x01` = launch. (Other ids reserved.)
+- `event_id`: `0x01` = launch. (Other ids reserved.) The round's active pockets come from the same seed under
+  their own tag (§8), not from this HMAC.
 - `unit(k) = u32_be(bytes[4k..4k+4]) / 2^32` ∈ [0, 1).
 - Launch of ball `i`: `tick = i · launchIntervalTicks`,
   `x = launcher.x + (2·unit(0) − 1)·spreadX`, `vx = (2·unit(1) − 1)·maxVx`, `y = launcher.y`, `vy = 0`.
@@ -166,7 +167,7 @@ Outcomes on-chain are `vector<u16>`, one per ball; `0xFFFF` = `-1` (never landed
 §3 `i16 BE` bytes, so `verification::result_hash` equals `hashRoundResult` (tested against the §3 golden fixture).
 
 `House` (shared, created by admin): `treasury: Balance<SUI>`, `multipliers_bps: vector<u64>` (one per
-pocket, 10 000 = 1×, max 100×), `balls_per_round`, `operator_bond`, `challenger_bond`, `challenge_window_ms`,
+pocket, 10 000 = 1×, max 100×; at least 3 pockets), `balls_per_round`, `operator_bond`, `challenger_bond`, `challenge_window_ms`,
 `vote_window_ms`, `pool: committee::Pool` (`stake: u64`, `members: vector<address>`, stakes by address).
 
 `Dispute` (dynamic field on a challenged `Round`, key `DisputeKey()`; removed when settled):
@@ -208,7 +209,11 @@ minority voters); by the admin fallback, the winner gets both and drawn verifier
 all are slashed, to the treasury. A slash is 1/10 of `verifier_stake`; the verifier stays in the pool until its
 stake runs out. Details: `docs/CONTRACTS.md` §11.
 
-Payout (placeholder): `payout = bet × Σ multipliers_bps[outcome] / (ball_count × 10 000)`, `0xFFFF` pays 0.
+Payout: `payout = bet × Σ multipliers_bps[outcome] / (ball_count × 10 000)`, summed only over balls whose outcome is
+one of the round's 3 active pockets (§8); every other ball, and `0xFFFF`, pays 0. The bet joins the treasury first;
+if the treasury still can't cover `payout`, the player gets the whole treasury instead (`PayoutCapped`), so
+settlement never aborts. The page caps bets at `treasury × 10 000 / (max multiplier − 10 000)` (2.17× → treasury ÷ 1.17), the
+largest bet whose worst case the treasury can pay.
 
 Events:
 ```move
@@ -218,9 +223,10 @@ CommitteeSelected { round: ID, round_id: u64, committee: vector<address>, deadli
 Voted           { round: ID, round_id: u64, voter: address, result_hash: vector<u8> }
 Resolved        { round: ID, round_id: u64, operator_honest: bool, winner: address, award: u64, by_committee: bool, result_hash: vector<u8> }
 Finalized       { round: ID, round_id: u64, player: address, payout: u64, result_hash: vector<u8> }
+PayoutCapped    { round: ID, round_id: u64, player: address, owed: u64, paid: u64 }   // house couldn't cover: paid = whole treasury; before Finalized
 ```
 Aborts: `EInvalidHouseConfig` (0), `EWrongBallCount` (1), `EInvalidOutcome` (2), `EHashMismatch` (3),
-`EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), `EHouseInsolvent` (8),
+`EWrongBond` (4), `EWrongHouse` (5), `EWindowClosed` (6), `EWindowOpen` (7), (8 retired: was `EHouseInsolvent`),
 `ENoDispute` (9), `ENotDecided` (10), `EOperatorsTurn` (11). Wrong status aborts with the `round` errors (§7.1).
 
 `committee` events (the verifier pool):
@@ -259,3 +265,20 @@ Everything that talks to the contracts imports this package (scripts, operator, 
   `findRoundByNumber(client, packageId, roundId)` → the round's `RoundCreated` event (object id, player, bet), or `null`.
   `fetchRoundHistory(client, packageId, roundObjectId)` → `RoundHistory`: its `ResultSubmitted`, `Challenged`,
   `CommitteeSelected`, every `Voted`, `Resolved`, `Finalized` and `Refunded` event (`null` / empty = not yet).
+
+## 8. Active pockets (`physics/src/pockets.ts`, `verification::active_pockets`)
+Each round, only 3 of the pockets pay (`ACTIVE_POCKETS = 3`); balls in the other pockets pay nothing (§7.2).
+The 3 come from the round seed (§2) under their own tag, so they are fixed when the seed is drawn, nobody
+picks them, and they say nothing about the launches:
+```
+bytes  = SHA-256("PACHINKO-POCKETS-V1" ‖ seed (32) ‖ u64 BE round_id)
+ids    = [0, 1, …, pocket_count − 1]
+for i in 0, 1, 2:  j = i + u32_be(bytes[4i .. 4i+4]) mod (pocket_count − i);  swap ids[i], ids[j]
+active = ids[0..3] sorted ascending
+```
+- Plain SHA-256 because Move has `sha2_256` but no HMAC-SHA256. The modulo bias is about 2⁻²⁹, which is negligible.
+- Test vectors (seed `000102…1f`, 7 pockets): round 1 → `[1, 2, 5]`, round 2 → `[0, 4, 6]`, round 42 → `[0, 1, 6]`.
+- It changes neither the simulation nor the result hash, so there is no config version bump.
+- Each pocket is active with probability 3/7, so a ball lands in an active pocket with probability exactly 3/7
+  whatever the board's odds. With one flat multiplier `M` on every pocket, the return to players is `3M/7`:
+  2.17× → 93%.
